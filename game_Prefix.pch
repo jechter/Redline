@@ -1,0 +1,12 @@
+//
+// Prefix header for all source files of the 'game' target in the 'game' project.
+//
+
+#include <Carbon/Carbon.h>
+#include "AmbrosiaTools/mac-carbon.h"
+
+#ifdef DEBUG
+	#include "ASWDebug/ASWDebug.h"
+#else
+	#include "ASWDebug/ASWRelease.h"
+#endif

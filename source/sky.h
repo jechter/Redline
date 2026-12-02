@@ -1,0 +1,1 @@
+#ifndef __SKY#define __SKYextern int gLightning;void SkyRender();#endif

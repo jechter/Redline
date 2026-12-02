@@ -1,0 +1,242 @@
+<?xml version="1.0" standalone="yes"?>
+<object class="NSIBObjectData">
+  <string name="targetFramework">IBCarbonFramework</string>
+  <object name="rootObject" class="NSCustomObject" id="1">
+    <null name="customClass"/>
+  </object>
+  <array count="31" name="allObjects">
+    <object class="IBCarbonMenu" id="318">
+      <string name="title">Menu</string>
+      <array count="5" name="items">
+        <object class="IBCarbonMenuItem" id="322">
+          <string name="title">Redline</string>
+          <object name="submenu" class="IBCarbonMenu" id="377">
+            <string name="title">Redline</string>
+            <array count="6" name="items">
+              <object class="IBCarbonMenuItem" id="388">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">About Redline</string>
+                <int name="keyEquivalentModifier">0</int>
+                <ostype name="command">abou</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="399">
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+                <string name="title">Register Redline…</string>
+                <ostype name="command">ASMW</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="419">
+                <boolean name="separator">TRUE</boolean>
+                <boolean name="disabled">TRUE</boolean>
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+              </object>
+              <object class="IBCarbonMenuItem" id="418">
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+                <string name="title">Check for Updates…</string>
+                <ostype name="command">aUpd</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="417">
+                <boolean name="separator">TRUE</boolean>
+                <boolean name="disabled">TRUE</boolean>
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+              </object>
+              <object class="IBCarbonMenuItem" id="383">
+                <boolean name="disabled">TRUE</boolean>
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+                <string name="title">Preferences…</string>
+                <string name="keyEquivalent">,</string>
+              </object>
+            </array>
+            <string name="name">_NSAppleMenu</string>
+          </object>
+        </object>
+        <object class="IBCarbonMenuItem" id="401">
+          <boolean name="disabled">TRUE</boolean>
+          <boolean name="notPreviousAlternate">TRUE</boolean>
+          <string name="title">File</string>
+          <object name="submenu" class="IBCarbonMenu" id="402">
+            <string name="title">File</string>
+            <array count="1" name="items">
+              <object class="IBCarbonMenuItem" id="407">
+                <boolean name="disabled">TRUE</boolean>
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+                <string name="title">Close</string>
+                <string name="keyEquivalent">w</string>
+              </object>
+            </array>
+          </object>
+        </object>
+        <object class="IBCarbonMenuItem" id="324">
+          <string name="title">Edit</string>
+          <object name="submenu" class="IBCarbonMenu" id="340">
+            <string name="title">Edit</string>
+            <array count="8" name="items">
+              <object class="IBCarbonMenuItem" id="353">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Undo</string>
+                <string name="keyEquivalent">z</string>
+                <ostype name="command">undo</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="350">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Redo</string>
+                <string name="keyEquivalent">Z</string>
+                <int name="keyEquivalentModifier">1179648</int>
+                <ostype name="command">redo</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="345">
+                <boolean name="disabled">TRUE</boolean>
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+              </object>
+              <object class="IBCarbonMenuItem" id="352">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Cut</string>
+                <string name="keyEquivalent">x</string>
+                <ostype name="command">cut </ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="348">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Copy</string>
+                <string name="keyEquivalent">c</string>
+                <ostype name="command">copy</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="351">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Paste</string>
+                <string name="keyEquivalent">v</string>
+                <ostype name="command">past</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="347">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Delete</string>
+                <ostype name="command">clea</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="349">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Select All</string>
+                <string name="keyEquivalent">a</string>
+                <ostype name="command">sall</ostype>
+              </object>
+            </array>
+          </object>
+        </object>
+        <object class="IBCarbonMenuItem" id="323">
+          <string name="title">Window</string>
+          <object name="submenu" class="IBCarbonMenu" id="372">
+            <string name="title">Window</string>
+            <array count="4" name="items">
+              <object class="IBCarbonMenuItem" id="376">
+                <boolean name="dynamic">TRUE</boolean>
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Minimize</string>
+                <string name="keyEquivalent">m</string>
+                <ostype name="command">mini</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="374">
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Zoom</string>
+                <ostype name="command">zoom</ostype>
+              </object>
+              <object class="IBCarbonMenuItem" id="373">
+                <boolean name="disabled">TRUE</boolean>
+                <boolean name="notPreviousAlternate">TRUE</boolean>
+              </object>
+              <object class="IBCarbonMenuItem" id="375">
+                <boolean name="dynamic">TRUE</boolean>
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Bring All to Front</string>
+                <ostype name="command">bfrt</ostype>
+              </object>
+            </array>
+            <string name="name">_NSWindowsMenu</string>
+          </object>
+        </object>
+        <object class="IBCarbonMenuItem" id="321">
+          <string name="title">Help</string>
+          <object name="submenu" class="IBCarbonMenu" id="390">
+            <string name="title">Help</string>
+            <array count="1" name="items">
+              <object class="IBCarbonMenuItem" id="391">
+                <boolean name="dynamic">TRUE</boolean>
+                <boolean name="updateSingleItem">TRUE</boolean>
+                <string name="title">Redline Help</string>
+                <int name="keyEquivalentModifier">0</int>
+              </object>
+            </array>
+            <string name="name">_NSWindowsMenu</string>
+          </object>
+        </object>
+      </array>
+      <string name="name">_NSMainMenu</string>
+    </object>
+    <reference idRef="321"/>
+    <reference idRef="322"/>
+    <reference idRef="323"/>
+    <reference idRef="324"/>
+    <reference idRef="340"/>
+    <reference idRef="345"/>
+    <reference idRef="347"/>
+    <reference idRef="348"/>
+    <reference idRef="349"/>
+    <reference idRef="350"/>
+    <reference idRef="351"/>
+    <reference idRef="352"/>
+    <reference idRef="353"/>
+    <reference idRef="372"/>
+    <reference idRef="373"/>
+    <reference idRef="374"/>
+    <reference idRef="375"/>
+    <reference idRef="376"/>
+    <reference idRef="377"/>
+    <reference idRef="383"/>
+    <reference idRef="388"/>
+    <reference idRef="390"/>
+    <reference idRef="391"/>
+    <reference idRef="399"/>
+    <reference idRef="401"/>
+    <reference idRef="402"/>
+    <reference idRef="407"/>
+    <reference idRef="417"/>
+    <reference idRef="418"/>
+    <reference idRef="419"/>
+  </array>
+  <array count="31" name="allParents">
+    <reference idRef="1"/>
+    <reference idRef="318"/>
+    <reference idRef="318"/>
+    <reference idRef="318"/>
+    <reference idRef="318"/>
+    <reference idRef="324"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="340"/>
+    <reference idRef="323"/>
+    <reference idRef="372"/>
+    <reference idRef="372"/>
+    <reference idRef="372"/>
+    <reference idRef="372"/>
+    <reference idRef="322"/>
+    <reference idRef="377"/>
+    <reference idRef="377"/>
+    <reference idRef="321"/>
+    <reference idRef="390"/>
+    <reference idRef="377"/>
+    <reference idRef="318"/>
+    <reference idRef="401"/>
+    <reference idRef="402"/>
+    <reference idRef="377"/>
+    <reference idRef="377"/>
+    <reference idRef="377"/>
+  </array>
+  <dictionary count="2" name="nameTable">
+    <string>File&apos;s Owner</string>
+    <reference idRef="1"/>
+    <string>MainMenu</string>
+    <reference idRef="318"/>
+  </dictionary>
+  <unsigned_int name="nextObjectID">420</unsigned_int>
+</object>

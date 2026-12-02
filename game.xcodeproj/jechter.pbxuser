@@ -1,0 +1,262 @@
+// !$*UTF8*$!
+{
+	20286C28FDCF999611CA2CEA /* Project object */ = {
+		activeArchitecture = i386;
+		activeBuildConfigurationName = Release;
+		activeExecutable = 7FE77C9B0EAA35A200659D7E /* Redline */;
+		activeTarget = 8D0C4E890486CD37000505A6 /* Redline */;
+		addToTargets = (
+			8D0C4E890486CD37000505A6 /* Redline */,
+		);
+		codeSenseManager = 7FE77CA10EAA35C200659D7E /* Code sense */;
+		executables = (
+			7FE77C9B0EAA35A200659D7E /* Redline */,
+		);
+		perUserDictionary = {
+			PBXConfiguration.PBXFileTableDataSource3.PBXExecutablesDataSource = {
+				PBXFileTableDataSourceColumnSortingDirectionKey = "-1";
+				PBXFileTableDataSourceColumnSortingKey = PBXExecutablesDataSource_NameID;
+				PBXFileTableDataSourceColumnWidthsKey = (
+					22,
+					300,
+					192,
+				);
+				PBXFileTableDataSourceColumnsKey = (
+					PBXExecutablesDataSource_ActiveFlagID,
+					PBXExecutablesDataSource_NameID,
+					PBXExecutablesDataSource_CommentsID,
+				);
+			};
+			PBXConfiguration.PBXFileTableDataSource3.PBXFileTableDataSource = {
+				PBXFileTableDataSourceColumnSortingDirectionKey = "-1";
+				PBXFileTableDataSourceColumnSortingKey = PBXFileDataSource_Filename_ColumnID;
+				PBXFileTableDataSourceColumnWidthsKey = (
+					20,
+					244,
+					20,
+					48,
+					43,
+					43,
+					20,
+				);
+				PBXFileTableDataSourceColumnsKey = (
+					PBXFileDataSource_FiletypeID,
+					PBXFileDataSource_Filename_ColumnID,
+					PBXFileDataSource_Built_ColumnID,
+					PBXFileDataSource_ObjectSize_ColumnID,
+					PBXFileDataSource_Errors_ColumnID,
+					PBXFileDataSource_Warnings_ColumnID,
+					PBXFileDataSource_Target_ColumnID,
+				);
+			};
+			PBXConfiguration.PBXTargetDataSource.PBXTargetDataSource = {
+				PBXFileTableDataSourceColumnSortingDirectionKey = "-1";
+				PBXFileTableDataSourceColumnSortingKey = PBXFileDataSource_Filename_ColumnID;
+				PBXFileTableDataSourceColumnWidthsKey = (
+					20,
+					204,
+					60,
+					20,
+					48,
+					43,
+					43,
+				);
+				PBXFileTableDataSourceColumnsKey = (
+					PBXFileDataSource_FiletypeID,
+					PBXFileDataSource_Filename_ColumnID,
+					PBXTargetDataSource_PrimaryAttribute,
+					PBXFileDataSource_Built_ColumnID,
+					PBXFileDataSource_ObjectSize_ColumnID,
+					PBXFileDataSource_Errors_ColumnID,
+					PBXFileDataSource_Warnings_ColumnID,
+				);
+			};
+			PBXPerProjectTemplateStateSaveDate = 246038081;
+			PBXWorkspaceStateSaveDate = 246038081;
+		};
+		sourceControlManager = 7FE77CA00EAA35C200659D7E /* Source Control */;
+		userBuildSettings = {
+		};
+	};
+	7F060FEA0876ED46001EA95C /* carphysics.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {836, 18802}}";
+			sepNavSelRange = "{28835, 0}";
+			sepNavVisRange = "{28546, 607}";
+		};
+	};
+	7F060FEB0876ED46001EA95C /* carphysics.h */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {1700, 2982}}";
+			sepNavSelRange = "{5559, 0}";
+			sepNavVisRange = "{4115, 1934}";
+		};
+	};
+	7F060FEC0876ED46001EA95C /* carselection.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {1214, 10514}}";
+			sepNavSelRange = "{14423, 0}";
+			sepNavVisRange = "{14217, 1375}";
+		};
+	};
+	7F060FF70876ED46001EA95C /* challenges.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {1022, 3276}}";
+			sepNavSelRange = "{4942, 0}";
+			sepNavVisRange = "{4550, 718}";
+		};
+	};
+	7F060FF90876ED46001EA95C /* collision.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {986, 10990}}";
+			sepNavSelRange = "{25741, 2}";
+			sepNavVisRange = "{25579, 508}";
+		};
+	};
+	7F060FFD0876ED46001EA95C /* controls.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {908, 9254}}";
+			sepNavSelRange = "{11205, 0}";
+			sepNavVisRange = "{11013, 550}";
+		};
+	};
+	7F0610100876ED46001EA95C /* initexit.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {696, 1302}}";
+			sepNavSelRange = "{666, 0}";
+			sepNavVisRange = "{0, 1172}";
+		};
+	};
+	7F0610140876ED46001EA95C /* interfacemultiplayer.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {1610, 28910}}";
+			sepNavSelRange = "{63821, 0}";
+			sepNavVisRange = "{63477, 1172}";
+		};
+	};
+	7F0610160876ED46001EA95C /* interfaceutil.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {1004, 17052}}";
+			sepNavSelRange = "{36817, 0}";
+			sepNavVisRange = "{37617, 368}";
+		};
+	};
+	7F0610220876ED46001EA95C /* macsystem.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {932, 13342}}";
+			sepNavSelRange = "{20417, 24}";
+			sepNavVisRange = "{19872, 1203}";
+		};
+	};
+	7F0610240876ED46001EA95C /* main.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {824, 1988}}";
+			sepNavSelRange = "{1891, 0}";
+			sepNavVisRange = "{1438, 1672}";
+		};
+	};
+	7F0610250876ED46001EA95C /* mapselection.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {836, 4816}}";
+			sepNavSelRange = "{8989, 0}";
+			sepNavVisRange = "{8319, 430}";
+		};
+	};
+	7F06102E0876ED46001EA95C /* network_NT.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {836, 12936}}";
+			sepNavSelRange = "{506, 0}";
+			sepNavVisRange = "{275, 468}";
+		};
+	};
+	7F06104E0876ED46001EA95C /* tire.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {836, 3080}}";
+			sepNavSelRange = "{7749, 0}";
+			sepNavVisRange = "{6808, 985}";
+		};
+	};
+	7F06104F0876ED46001EA95C /* tracker.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {866, 12990}}";
+			sepNavSelRange = "{12064, 0}";
+			sepNavVisRange = "{11768, 575}";
+		};
+	};
+	7F0610500876ED46001EA95C /* tracker.h */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {896, 882}}";
+			sepNavSelRange = "{153, 23}";
+			sepNavVisRange = "{0, 1349}";
+		};
+	};
+	7F06138E08770577001EA95C /* interface.cpp */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {836, 8022}}";
+			sepNavSelRange = "{12686, 0}";
+			sepNavVisRange = "{12368, 650}";
+		};
+	};
+	7FE77C9B0EAA35A200659D7E /* Redline */ = {
+		isa = PBXExecutable;
+		activeArgIndices = (
+		);
+		argumentStrings = (
+		);
+		autoAttachOnCrash = 1;
+		breakpointsEnabled = 1;
+		configStateDict = {
+		};
+		customDataFormattersEnabled = 1;
+		debuggerPlugin = GDBDebugging;
+		disassemblyDisplayState = 0;
+		dylibVariantSuffix = "";
+		enableDebugStr = 1;
+		environmentEntries = (
+		);
+		executableSystemSymbolLevel = 0;
+		executableUserSymbolLevel = 0;
+		libgmallocEnabled = 0;
+		name = Redline;
+		sourceDirectories = (
+		);
+	};
+	7FE77CA00EAA35C200659D7E /* Source Control */ = {
+		isa = PBXSourceControlManager;
+		fallbackIsa = XCSourceControlManager;
+		isSCMEnabled = 0;
+		scmConfiguration = {
+		};
+	};
+	7FE77CA10EAA35C200659D7E /* Code sense */ = {
+		isa = PBXCodeSenseManager;
+		indexTemplatePath = "";
+	};
+	8D0C4E890486CD37000505A6 /* Redline */ = {
+		activeExec = 0;
+		executables = (
+			7FE77C9B0EAA35A200659D7E /* Redline */,
+		);
+	};
+	93CC51600E36A592008E0742 /* platform.h */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {696, 11438}}";
+			sepNavSelRange = "{27654, 73}";
+			sepNavVisRange = "{26474, 2485}";
+		};
+	};
+	93CC52070E36A7CD008E0742 /* redline_Release.xcconfig */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {794, 2142}}";
+			sepNavSelRange = "{993, 0}";
+			sepNavVisRange = "{0, 2030}";
+		};
+	};
+	93CC52080E36A7E0008E0742 /* redline_Debug.xcconfig */ = {
+		uiCtxt = {
+			sepNavIntBoundsRect = "{{0, 0}, {794, 2016}}";
+			sepNavSelRange = "{967, 0}";
+			sepNavVisRange = "{0, 2004}";
+		};
+	};
+}

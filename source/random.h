@@ -1,0 +1,1 @@
+#ifndef __RANDOM#define __RANDOMvoid RandomInit();float RandomFl(float min,float max);int RandomInt(int min,int max);int RandomProb(float prob);#endif
