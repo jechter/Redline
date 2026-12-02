@@ -433,6 +433,7 @@ void ControlEntityUserInput(tGameEntity *entity)
 	}else gLightPress=false;	
 }
 
+#ifndef REDLINE_VEHICLE_LAB
 void ControlEntityAIInput(tGameEntity *entity);
 
 extern float gEscDisplay;
@@ -689,3 +690,4 @@ void ControlFrame()
 	else
 		HandleEscModeInput();
 }
+#endif // menu/network control loop excluded from the standalone vehicle lab

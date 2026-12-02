@@ -1,4 +1,6 @@
-# Port status — asset/rendering bootstrap
+# Port status — solo driving prototype
+
+Current: the three stock preview cars are drivable with original vehicle/road physics. See **Milestone 04** below for scope and tests. Earlier sections retain the reports for their respective implementation milestones.
 
 ## Working now
 
@@ -111,3 +113,48 @@ Reproduce with `./scripts/build_web.sh`, then `./scripts/test_runtime_wasm.sh` (
 ### Next
 
 Port the original tire/car-force/contact integration, with explicit disabled presentation/network/FFB hooks and deterministic inputs. Audit other modules' raw-road reads so they use the native working-copy seam rather than interpreting big-endian cache bytes as native structs. Then separate simulation ticks from rendering and run them at the unchanged **75 Hz**. Checkpoints, respawn/AI edge behavior and a complete race lifecycle still need gameplay-level tests. The deferred tire/transparency issue remains unchanged.
+
+## Milestone 04 — original vehicle physics, drivable solo prototype
+
+Click **Drive prototype**. The Mustang, Mini and Diablo now drive on City Short Circuit with the original car/tire/control and road-ground-collision routines. W/↑ is gas; S/↓ is brake/reverse (original automatic behavior); A/D or ←/→ steer; Space is handbrake. R resets, P pauses. The original five-second start delay is retained. The renderer follows the real vehicle pose and uses the original wheel transform sequence for rolling, steering and suspension; no tire-sidewall orientation workaround was applied.
+
+### Original code now executing
+
+- `carphysics.cpp`: suspension, sway bars, engine/clutch/drivetrain, aerodynamics, force/torque integration and car motion.
+- `tire.cpp`: original Pacejka-style tire model and low-speed slip behavior.
+- `controls.cpp::ControlEntityUserInput()`: original digital input filtering, steering response, traction/brake behavior and automatic shifting. The old menu/network control loop is excluded from this target with `REDLINE_VEHICLE_LAB`.
+- `collision.cpp`: original collision frame, ground contact/impulses and road-boundary response. The lab has a single vehicle entity and no instantiated scene props or other cars; their collision code is compiled but not yet part of gameplay tests.
+- `environment.cpp::LoadEnvironment()`: original gravity/air-density defaults and environment/surface selection. This matters: those defaults are not necessarily stored in the environment text itself.
+- `random.cpp`: original TT800 generator, with explicitly 32-bit portable words and deterministic seed/counter reset support. Test seeds use a specified LCG expansion rather than platform-dependent `rand()` initialization; this is not a promise of the original executable's random sequence.
+
+`platform/vehicle_runtime.cpp` owns a solo entity/list, cloned mutable car arrays and input state. It follows the original motion → collision → control → force order, with matrix verification and fixed-step advancement. It does **not** call the blocking original `RunGame()`/main loop and does not claim complete `GameFrame()` parity: lap checks, network/replay packets, sound and particle processing are not active. The standalone frame/config/render globals must be replaced rather than duplicated when the remaining original session modules are ported.
+
+### Deliberate seams and corrections
+
+- Presentation-only sound/particle/skid-mark/FFB/text hooks are explicitly disabled in `vehicle_hooks.cpp`. Effects code may still update cosmetic state, but no SDK audio/input implementation is linked. Shared RNG consumption in a future restored effects/audio path needs review before multiplayer/replay determinism claims.
+- Per-run tire coefficient/damage-direction state and input flags reset explicitly, so changing cars/restarting cannot inherit the prior car's hidden static state.
+- Zero/nonpositive tire normal load now returns zero force, preventing the lateral curve's zero-load `0/0`; positive-load equations and coefficients are retained. The wheel calculation scratch array is zero-initialized so unassigned optional outputs cannot carry allocator/stack garbage.
+- `FixedStepClock` schedules the unchanged **1/75 s** physics step. Tests at 30/60/120/144 display Hz produce the same tick-input trajectory. Catch-up is capped at eight ticks/frame, excess time is dropped under overload, and pause/focus loss/tab hiding clear accumulated time and input. This avoids a frozen tab causing a huge physics catch-up; it can slow game time on an overloaded machine rather than silently increasing physics dt.
+- Native/core builds disable FP contraction to reduce avoidable cross-target differences. This is not a lockstep guarantee or a substitute for original Mac reference captures.
+
+### Verification
+
+- Native CTest **7/7 passed**; full native and Node/wasm stock integration suites also passed.
+- Each of the three cars settles onto the road, accelerates/shifts, brakes and steers. Repeated fixed-seed runs match exactly within each build. Tests verify zero-load and representative positive-load tire outputs are finite, deterministic TT800 reset, and fixed-step catch-up limits.
+- **45 native/wasm vehicle snapshots** across three 15-second settle/accelerate/brake sequences match the stated test tolerances. Observed maximum position difference: **0.000122 m**; velocity-component difference: **0.000021 m/s**. These are bounded straight-line regression tests, not proof of long-race or crash/replay determinism. Road/contact traces still pass (current FP-contraction settings yield zero observed difference for the existing 246 samples).
+- Full native vehicle tests pass under Clang 19 ASan/UBSan with leak checking, including repeated car/reset lifecycles.
+- Chromium/SwiftShader smoke test drives using real keyboard input through the start delay, confirms acceleration and wheel contacts, checks pause/resume, focus-loss pausing/input clearing, reset/car change, and returning to inspection. Prior parser/contact/GL/mobile/error checks also pass.
+
+For native sanitizer builds with installed compiler runtimes:
+
+```sh
+cmake -S . -B build/sanitized -DCMAKE_CXX_COMPILER=clang++-19 \
+  -DCMAKE_BUILD_TYPE=Debug -DREDLINE_SANITIZERS=ON
+cmake --build build/sanitized --parallel
+ctest --test-dir build/sanitized --output-on-failure
+build/sanitized/vehicle_runtime_test build/web/assets/runtime.rlbin
+```
+
+### Still incomplete / next
+
+This is the first playable driving slice, **not a complete race**. Next: instantiate map solid entities and test scenery collisions; bring up checkpoints/lap timing, restart/finish flow and race rules; then AI, replay/UI/audio and remaining presentation features. Vehicle coverage is currently limited to the three displayed four-wheel, non-flying stock cars in simulation mode. Weather variants, alternate modes/add-ons, complete laps, scene-prop impacts, arbitrary plugins and long browser soak tests need broader validation. The original outside-road fallback, recovery behavior and other legacy edge cases remain candidates for targeted tests. Alpha/depth rendering and the reported tire-sidewall artifact remain deferred as requested. SDK reference files remain outside Git.

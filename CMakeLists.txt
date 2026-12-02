@@ -2,10 +2,26 @@ cmake_minimum_required(VERSION 3.16)
 project(redline_port LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-add_library(redline_definitions STATIC source/fileio.cpp source/parser.cpp source/vectors.cpp source/roads.cpp platform/runtime_assets.cpp platform/road_runtime.cpp platform/road_world.cpp)
+option(REDLINE_SANITIZERS "Enable native ASan/UBSan (requires compiler runtimes)" OFF)
+if(REDLINE_SANITIZERS)
+    if(EMSCRIPTEN)
+        message(FATAL_ERROR "Use a separate native build for REDLINE_SANITIZERS")
+    endif()
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+# The portable targets deliberately exclude the old OS startup, renderer, audio,
+# networking and blocking UI loops. Core algorithms remain original source files.
+set(REDLINE_CORE_SOURCES
+    source/fileio.cpp source/parser.cpp source/vectors.cpp source/roads.cpp
+    source/environment.cpp source/carphysics.cpp source/tire.cpp source/controls.cpp
+    source/collision.cpp source/random.cpp source/entities.cpp
+    platform/runtime_assets.cpp platform/road_runtime.cpp platform/road_world.cpp
+    platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp)
+add_library(redline_definitions STATIC ${REDLINE_CORE_SOURCES})
 target_include_directories(redline_definitions PUBLIC source platform)
-target_compile_definitions(redline_definitions PUBLIC REDLINE_PORTABLE=1)
-target_compile_options(redline_definitions PRIVATE -fno-strict-aliasing -Wno-writable-strings)
+target_compile_definitions(redline_definitions PUBLIC REDLINE_PORTABLE=1 PRIVATE REDLINE_VEHICLE_LAB=1)
+target_compile_options(redline_definitions PRIVATE -fno-strict-aliasing -ffp-contract=off -Wno-writable-strings)
 if(EMSCRIPTEN)
     target_compile_options(redline_definitions PRIVATE -fexceptions)
     add_executable(redline_preview browser/preview.cpp)
@@ -17,11 +33,28 @@ if(EMSCRIPTEN)
     target_link_options(redline_preview PRIVATE --no-entry -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
         -sALLOW_MEMORY_GROWTH=1 -sMODULARIZE=1 -sEXPORT_NAME=createRedline
         "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']" -sDISABLE_EXCEPTION_CATCHING=0 -sENVIRONMENT=web)
+    option(REDLINE_BUILD_WASM_TESTS "Build Node wasm integration tests" OFF)
+    if(REDLINE_BUILD_WASM_TESTS)
+        foreach(TEST runtime_assets road_runtime vehicle_runtime)
+            add_executable(${TEST}_node tests/${TEST}_test.cpp)
+            target_link_libraries(${TEST}_node PRIVATE redline_definitions)
+            target_compile_options(${TEST}_node PRIVATE -UNDEBUG -fexceptions -ffp-contract=off)
+            set_target_properties(${TEST}_node PROPERTIES SUFFIX ".cjs" OUTPUT_NAME ${TEST}
+                RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/wasm-tests")
+            target_link_options(${TEST}_node PRIVATE -sENVIRONMENT=node -sEXIT_RUNTIME=1
+                -sALLOW_MEMORY_GROWTH=1 -sDISABLE_EXCEPTION_CATCHING=0
+                "--embed-file=${CMAKE_SOURCE_DIR}/build/web/assets/runtime.rlbin@/runtime.rlbin")
+        endforeach()
+    endif()
     configure_file(browser/index.html index.html COPYONLY)
     configure_file(browser/app.js app.js COPYONLY)
 else()
     enable_testing()
     add_subdirectory(tools/asset)
+    add_executable(vehicle_runtime_test tests/vehicle_runtime_test.cpp)
+    target_link_libraries(vehicle_runtime_test PRIVATE redline_definitions)
+    target_compile_options(vehicle_runtime_test PRIVATE -UNDEBUG)
+    add_test(NAME vehicle_runtime COMMAND vehicle_runtime_test)
     add_executable(road_runtime_test tests/road_runtime_test.cpp)
     target_link_libraries(road_runtime_test PRIVATE redline_definitions)
     target_compile_options(road_runtime_test PRIVATE -UNDEBUG)

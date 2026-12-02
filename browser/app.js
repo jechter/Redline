@@ -1,10 +1,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
-let runtime, scene, view = 'studio', car = 0, auto = false;
+let runtime, scene, view = 'studio', car = 0, auto = false, driveFaultReported = false;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
-  console.error(error); $('status').textContent = 'Preview could not start';
+  if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
+  console.error(error); $('status').textContent = window.redlinePreview?'Preview stopped after an error':'Preview could not start';
   $('error').textContent = error.message || String(error); $('progress').hidden = true;
 }
 function resize() {
@@ -34,27 +35,34 @@ function withBytes(data, fn) {
   try {runtime.HEAPU8.set(new Uint8Array(data),ptr);return fn(ptr);} finally {runtime._free(ptr);}
 }
 function camera() {
-  runtime._rl_camera(view==='city'?100:car,yaw,pitch,distance,...target);
+  runtime._rl_camera(view==='drive'?101:view==='city'?100:car,yaw,pitch,distance,...target);
 }
 function reset() {
-  if(view==='city') {yaw=.85;pitch=.6;distance=850;target=[-15,0,-115];}
+  if(view==='drive') {yaw=0;pitch=.25;distance=11;target=[0,0,0];}
+  else if(view==='city') {yaw=.85;pitch=.6;distance=850;target=[-15,0,-115];}
   else {yaw=.7;pitch=.25;distance=7;target=[0,.65,0];}
   camera();
 }
 function selectView(next) {
+  if(view==='drive'&&next!=='drive'){clearDriveInput();runtime._rl_drive_stop();}
   view=next; $('studio').setAttribute('aria-pressed',String(view==='studio'));
   $('city').setAttribute('aria-pressed',String(view==='city'));
+  $('drive').setAttribute('aria-pressed',String(view==='drive'));
   $('car').disabled=view==='city';
+  $('rotate').disabled=view==='drive';
+  $('driving').hidden=view!=='drive';
+  $('caption').textContent=view==='drive'?'W/A/S/D · Space handbrake · R reset · P pause · Drag camera':'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   $('contact').hidden=view!=='city';
-  $('title').textContent=view==='city'?scene.track.name:scene.cars[car].name;
-  $('sceneLabel').textContent=view==='city'?'Original track geometry':'Original vehicle geometry';
+  $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+' · solo drive':scene.cars[car].name;
+  $('sceneLabel').textContent=view==='city'?'Original track geometry':view==='drive'?'Original physics · 75 Hz':'Original vehicle geometry';
+  $('status').textContent=view==='drive'?'Road-only driving · original C++ physics':'Ready · Original assets / WASM renderer';
   $('mass').textContent=Math.round(runtime._rl_car_value(car,0)).toLocaleString()+' kg';
   $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
   if(view==='city')updateProbe(false);
 }
 $('studio').onclick=()=>selectView('studio');$('city').onclick=()=>selectView('city');
-$('car').onchange=()=>{car=Number($('car').value);selectView('studio');};
+$('car').onchange=()=>{car=Number($('car').value);if(view==='drive')startDrive();else selectView('studio');};
 $('reset').onclick=reset;$('rotate').onclick=()=>{auto=!auto;$('rotate').setAttribute('aria-pressed',String(auto));};
 function updateProbe(focus) {
   const sample=Number($('probe').value),ptr=runtime._rl_road_probe(sample);
@@ -68,6 +76,35 @@ function updateProbe(focus) {
 }
 $('probe').oninput=()=>{try{updateProbe(true);}catch(error){fail(error);}};
 $('focusProbe').onclick=()=>{try{updateProbe(true);}catch(error){fail(error);}};
+const driveKeys=new Set();
+function sendDriveInput(){
+  const held=(...keys)=>keys.some(key=>driveKeys.has(key));
+  runtime._rl_drive_input((held('KeyW','ArrowUp')?1:0)|(held('KeyS','ArrowDown')?2:0)|(held('KeyA','ArrowLeft')?4:0)|(held('KeyD','ArrowRight')?8:0)|(held('Space')?16:0));
+}
+function clearDriveInput(){driveKeys.clear();if(runtime)runtime._rl_drive_input(0);document.querySelectorAll('[data-drive-key]').forEach(button=>button.setAttribute('aria-pressed','false'));}
+function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+14)):null;}
+function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
+function startDrive(){
+  clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
+  if(!runtime._rl_drive_start(car)){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
+  selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
+}
+$('drive').onclick=startDrive;$('restartDrive').onclick=startDrive;
+$('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
+window.addEventListener('keydown',event=>{
+  if(view!=='drive'||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
+  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
+  if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
+  if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
+});
+window.addEventListener('keyup',event=>{if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
+window.addEventListener('blur',()=>{if(view==='drive')pauseDrive(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='drive')pauseDrive(true);});
+for(const button of document.querySelectorAll('[data-drive-key]')){
+  button.style.touchAction='none';
+  button.onpointerdown=event=>{event.preventDefault();button.setPointerCapture(event.pointerId);driveKeys.add(button.dataset.driveKey);button.setAttribute('aria-pressed','true');sendDriveInput();};
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{driveKeys.delete(button.dataset.driveKey);button.setAttribute('aria-pressed','false');if(runtime)sendDriveInput();};
+}
 const pointers = new Map(); let lastPinch=0;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);};
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);lastPinch=0;};
@@ -86,7 +123,7 @@ canvas.onpointermove=e=>{
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime)return;distance=Math.max(.5,Math.min(1800,distance*Math.exp(e.deltaY*.001)));camera();},{passive:false});
 let previous=performance.now();
 function animate(now) {
-  if(runtime&&auto&&!document.hidden) {yaw+=(Math.min(now-previous,50)/1000)*.25;camera();}
+  if(runtime&&auto&&view!=='drive'&&!document.hidden) {yaw+=(Math.min(now-previous,50)/1000)*.25;camera();}
   previous=now;requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
@@ -118,24 +155,32 @@ requestAnimationFrame(animate);
     if(id<0)throw new Error('Mesh upload failed: '+key);meshIds[key]=id;
   }
   function instances(objects,id) {
-    for(const obj of objects) {
+    for(const [objectIndex,obj] of objects.entries()) {
       const transform=new Float32Array([...obj.pos,...obj.rotation,...obj.scale]);
       withBytes(transform.buffer,ptr=>{
         for(const group of scene.meshes[obj.mesh].groups) {
           const tex=group.texture<0?-1:textureIds[group.texture];
           const light=group.light<0?-1:textureIds[group.light];
           if(!runtime._rl_draw(meshIds[obj.mesh],group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
+          runtime._rl_last_draw_part(id<3&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1);
         }
       });
     }
   }
   scene.cars.forEach((c,i)=>instances(c.objects,i));instances(scene.track.objects,100);
   for(const [i,c] of scene.cars.entries()) {const option=new Option(c.name,String(i));$('car').add(option);}
-  for(const id of ['studio','city','car','reset','rotate'])$(id).disabled=false;
+  for(const id of ['studio','city','drive','car','reset','rotate'])$(id).disabled=false;
   $('checked').textContent=Object.values(scene.validation).reduce((a,b)=>a+b,0).toLocaleString();
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   selectView('studio');window.redlinePreview={runtime,scene};
+  setInterval(()=>{
+    if(view!=='drive')return;const state=driveState();if(!state)return;window.redlineDrive=state;
+    $('speed').textContent=Math.round(state[3])+' km/h';$('rpm').textContent=Math.round(state[4]).toLocaleString()+' rpm';
+    $('gear').textContent=state[5]===0?'N':state[5]===-1?'R':String(Math.round(state[5]));
+    $('wheelContacts').textContent=Math.round(state[7])+' / 4';$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
+    const fault=runtime.UTF8ToString(runtime._rl_drive_fault());if(fault&&!driveFaultReported){driveFaultReported=true;fail(new Error(fault));}
+  },100);
   let last=runtime._rl_frames(),stamp=performance.now();
   setInterval(()=>{const now=performance.now(),frame=runtime._rl_frames();$('fps').textContent=Math.round(1000*(frame-last)/(now-stamp))+' fps';last=frame;stamp=now;},1000);
 })().catch(fail);

@@ -5,4 +5,4 @@ tRoadData* PortableRoadData(int reference);
 void PortableResetRoadRuntime();
 void PortableOpenRoadWorld(const char* mapName,const char* environmentName);
 int PortableRoadSegmentCount();
-// Small test/debug world; no vehicles, simulation, rendering or network session.
+// Road-world setup for diagnostics and the solo vehicle lab; no race/network session.

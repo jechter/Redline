@@ -3,7 +3,9 @@
 
 #include <math.h>
 
+#ifndef REDLINE_PORTABLE
 #include "AmbrosiaTools/stdtypes.h"
+#endif
 
 #include "vectors.h"
 #include "entities.h"
@@ -735,7 +737,7 @@ void CarPhysicsEntitySimulation(tGameEntity *carEntity)
 {
 	tCarPhysics *phys=(tCarPhysics*)carEntity->physics;
 	tCarDefinition *car=&(phys->car);
-	tWheelCalcData wheels[kMaxWheels];
+	tWheelCalcData wheels[kMaxWheels]={};
 			
 	//Wheels position and velocity
 	CalcWheelPositions(carEntity,car,phys,wheels);

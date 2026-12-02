@@ -1,5 +1,5 @@
 #include "gameinitexit.h"
-// Shared game-state seams for the standalone road/contact target. Do not link
+// Shared game-state seams for the standalone road/vehicle target. Do not link
 // alongside gameinitexit.cpp when that module is ported; use its definitions then.
 tMapInfo* gMapInfo=nullptr;
 tGameInfo* gGameInfo=nullptr;

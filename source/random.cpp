@@ -14,16 +14,24 @@
 /* See: ACM Transactions on Modelling and Computer Simulation, */
 /* Vol. 4, No. 3, 1994, pages 254-266. */
 
+#ifdef REDLINE_PORTABLE
+#include <cstdint>
+using tRandomWord=std::uint32_t;
+#else
+using tRandomWord=unsigned long;
+#endif
+
 #define N 25
 #define M 7
 
-unsigned long x[N]; /* initial 25 seeds, change as you wish */
+tRandomWord x[N]; /* initial 25 seeds, change as you wish */
+static int randomIndex=0;
 
 double genrand()
 {
-    unsigned long y;
-    static int k = 0;
-    static unsigned long mag01[2]={ 
+    tRandomWord y;
+    int& k=randomIndex;
+    static tRandomWord mag01[2]={
         0x0, 0x8ebfd028 /* this is magic vector `a', don't change */
     };
     if (k==N) { /* generate N words at one time */
@@ -54,15 +62,27 @@ double genrand()
 //APIs to use genrand function
 
 
+#ifdef REDLINE_PORTABLE
+void RandomSeed(std::uint32_t seed){
+    // Explicit, platform-independent seed expansion; TT800 itself is unchanged.
+    for(int i=0;i<N;i++){seed=1664525u*seed+1013904223u;x[i]=seed;}
+    randomIndex=0;
+}
+#endif
+
 void RandomInit()
 //Inits the random seeds using the standard C rand() function
 {
+#ifdef REDLINE_PORTABLE
+    RandomSeed(static_cast<std::uint32_t>(time(nullptr)));
+#else
 	int i;
 	time_t t;
 	time(&t);
 	srand(t);
 	for(i=0;i<N;i++)
 		x[i]=rand();
+#endif
 }
 
 float RandomFl(float min,float max)

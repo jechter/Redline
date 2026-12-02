@@ -1,6 +1,6 @@
 # Redline — WebAssembly port
 
-Original Redline sources, with a work-in-progress browser port. **This is not yet a playable racing game.** The current build is an asset/rendering diagnostic: three stock cars and the City Short Circuit, rendered in C++/WebGL 2 with the original vector/matrix code. The original C++ file API/parser also runs in wasm and supplies the vehicle specifications shown in the sidebar.
+Original Redline sources, with a work-in-progress browser port. **The current build is a drivable, solo road-only prototype—not the complete restored game.** Three stock cars can drive on the City Short Circuit using the original tire, suspension, drivetrain, control and ground-collision code at 75 Hz. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
 
 ## Build the browser preview
 
@@ -17,7 +17,9 @@ python3 -m pip install -r tools/asset/requirements.txt
 python3 -m http.server 8080 --directory build/web
 ```
 
-Open <http://localhost:8080>. Select a car or the city scene. Drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the city scene, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. The preview loads ~42 MiB of generated scene data instead of the full 214 MB package. Asset generation is currently an offline build step; on-demand track bundles are still planned.
+Open <http://localhost:8080>. Click **Drive prototype** to drive the selected car. Hold **W/↑** for gas, **S/↓** for brake/reverse, **A/D or ←/→** to steer, and **Space** for the handbrake. **R** resets; **P** pauses. The original **5-second starting delay** is retained, and gears are automatic. Touch buttons are also available.
+
+Car studio/city inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the city scene, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. The prototype loads ~42 MiB of generated scene data instead of the full 214 MB package. Asset generation is currently an offline build step; on-demand track bundles are still planned.
 
 In AgentsInTheCloud, start the HTTP server in a tmux session and open port 8080 in a Browser view. Serve **only `build/web`**, not the repository or private SDK/reference directories.
 
@@ -36,7 +38,8 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `source/`: original game; only small explicit portability seams added so far.
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
-- `browser/`: new diagnostic renderer and browser UI; not a replacement racing game.
+- `browser/`: new WebGL renderer and prototype driving/inspection UI.
+- Vehicle lab limitations: no AI/opponents, lap/race rules, scene-prop collisions, audio, replay or full rendering parity yet. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.

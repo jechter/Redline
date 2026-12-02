@@ -1,6 +1,8 @@
 #include <math.h>
 
+#ifndef REDLINE_PORTABLE
 #include "AmbrosiaTools/stdtypes.h"
+#endif
 
 #include "vectors.h"
 #include "carphysics.h"
@@ -36,6 +38,7 @@ float b[11]={1.0,-60,1588,0,229,0,0,0,-10,0,0};
 
 float CalcLongitudinalForce(float Fz,float slip)
 {
+	if(Fz<=0)return 0; // zero normal load cannot transmit tire force
 	Fz*=0.001;//convert to kN
 	slip*=100; //covert to %
 	float uP=b[1]*Fz+b[2];
@@ -64,6 +67,7 @@ float CalcLateralForce(float Fz,float slipAngle)
 */
 float CalcLateralForce(float Fz,float slipAngle)
 {
+	if(Fz<=0)return 0; // avoid 0/0 in the zero-load corner
 	Fz*=0.001;//convert to kN
 	slipAngle*=(360/(2*PI)); //convert angle to deg
 	float uP=a[1]*Fz+a[2];
@@ -165,6 +169,11 @@ float CalcSlipAngle(tVector3 wheelVelo,tVector3 wheelDir,tVector3 groundNormal)
 #define kMaxSlipResAngularVelo 100.0
 #define kMaxSlipRes 10.0
 
+static int damageDir=-1;
+#ifdef REDLINE_PORTABLE
+void ResetTireState(){a[1]=-60;b[1]=-60;damageDir=-1;}
+#endif
+
 tVector3 PacejkaCalcWheelRoadForces(tGameEntity *carEntity,tCarDefinition *car,tCarPhysics *phys,tWheelCalcData *wheels,int i,float engineTorque,float frictionTorque)
 {
 	if(phys->maxSlip==0)
@@ -194,7 +203,7 @@ tVector3 PacejkaCalcWheelRoadForces(tGameEntity *carEntity,tCarDefinition *car,t
 	
 	tVector3 wheelDir,wheelNormal;
 	float slipRatio,slipAngle;float lateral=0;
-	static int damageDir=-1;
+
 	if(phys->wheels[i].angle!=wheels[i].oldAngle)
 		damageDir=sign(phys->wheels[i].angle-wheels[i].oldAngle);
 	for(int j=0;j<slipRes;j++)

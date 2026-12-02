@@ -6,17 +6,20 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 #include "vectors.h"
 #include "runtime_assets.h"
 #include "road_runtime.h"
+#include "vehicle_runtime.h"
+#include "fixed_step.h"
 #include "fileio.h"
 #include "carphysics.h"
 #include <string>
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; };
-struct Draw { int mesh, first, count, texture, light, flags, scene; tMatrix4 model; tMatrix3 normal; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static std::vector<Draw> draws;
@@ -30,6 +33,11 @@ static std::string runtimeError;
 static unsigned runtimeDefinitions=0;
 static size_t probeDraw=SIZE_MAX;
 static float probeResult[10]={};
+static redline::FixedStepClock driveClock;
+static bool driveRunning=false,drivePaused=false,driveFault=false;
+static int driveCar=0;
+static double lastDriveTime=0;
+static float driveResult[14]={};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -47,24 +55,53 @@ static void lookAt(float* m,tVector3 eye,tVector3 at) {
     std::copy(a,a+16,m);
 }
 static void render() {
+    if(driveRunning){
+        double now=emscripten_get_now();double elapsed=lastDriveTime?(now-lastDriveTime)/1000:0;lastDriveTime=now;
+        if(!drivePaused&&activeScene==101){
+            try{driveClock.advance(elapsed,[]{PortableVehicleTick();});}
+            catch(const std::exception& e){drivePaused=true;driveFault=true;runtimeError=e.what();PortableSetVehicleInput({});driveClock.suspend();}
+        }
+    }
     int w,h;emscripten_get_canvas_element_size("#canvas",&w,&h);
     width=std::max(1,w);height=std::max(1,h);glViewport(0,0,width,height);
-    if(activeScene==0)glClearColor(.055f,.065f,.085f,1);else glClearColor(.46f,.62f,.72f,1);
+    if(activeScene<100)glClearColor(.055f,.065f,.085f,1);else glClearColor(.46f,.62f,.72f,1);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
     glUseProgram(program);
-    tVector3 eye=target+Vector(std::sin(yaw)*std::cos(pitch),std::sin(pitch),std::cos(yaw)*std::cos(pitch))*distance;
-    float view[16],projection[16];lookAt(view,eye,target);perspective(projection,float(width)/height);
+    auto* vehicle=driveRunning?PortableVehicle():nullptr;
+    tVector3 at=target;float angle=yaw;
+    if(activeScene==101&&vehicle){at=vehicle->pos+Vector(0,.75f,0);auto z=*MatrixGetZVector(vehicle->dir);angle+=std::atan2(z.x,z.z)+float(PI);}
+    tVector3 eye=at+Vector(std::sin(angle)*std::cos(pitch),std::sin(pitch),std::cos(angle)*std::cos(pitch))*distance;
+    float view[16],projection[16];lookAt(view,eye,at);perspective(projection,float(width)/height);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
-    glUniform1f(fogLoc,activeScene==0?0.f:.0006f);
+    glUniform1f(fogLoc,activeScene<100?0.f:.0006f);
     // Opaque before coarse preview blending. Cutout/depth classification is deferred.
     for(int pass=0;pass<2;++pass) {
         if(pass) {glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}
         else {glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
         for(const auto& d:draws) {
-            if(d.scene!=activeScene || bool(d.flags&2)!=bool(pass))continue;
+            bool moving=activeScene==101&&vehicle&&d.scene==driveCar;
+            bool visible=activeScene==101?(moving||d.scene==100):d.scene==activeScene;
+            if(!visible||bool(d.flags&2)!=bool(pass)||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
             const auto& g=meshes[d.mesh];
-            glUniformMatrix4fv(modelLoc,1,GL_FALSE,&d.model[0][0]);
-            glUniformMatrix3fv(normalLoc,1,GL_FALSE,&d.normal[0][0]);glUniform1i(flagsLoc,d.flags);
+            tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
+            if(moving){
+                if(d.part>=0){
+                    const auto& p=*static_cast<tCarPhysics*>(vehicle->physics);int i=d.part;
+                    const auto& wheel=p.car.wheels[i];const auto& state=p.wheels[i];
+                    float sign=wheel.pos.x<0?-1.f:1.f;tMatrix3 orientation;MatrixIdentity(orientation);
+                    // Same wheel transform sequence as the original rendercar.cpp.
+                    MatrixScale(orientation,wheel.width,wheel.radius,wheel.radius);
+                    MatrixRotX(orientation,-sign*state.rotation);
+                    MatrixRotY(orientation,(wheel.pos.x<0?0:float(PI))+state.angle);
+                    MatrixRotZ(orientation,-sign*wheel.tilt);MatrixMult(orientation,vehicle->dir,orientation);
+                    MatrixIdentity(model);MatrixMult(model,orientation,model);
+                    tVector3 pos=wheel.pos;pos.y-=state.suspension;pos=pos*vehicle->dir+vehicle->pos;
+                    MatrixTranslateVector(model,pos);
+                    for(int row=0;row<3;row++){float length=(orientation[row][0]*orientation[row][0]+orientation[row][1]*orientation[row][1]+orientation[row][2]*orientation[row][2]);for(int col=0;col<3;col++)normals[row][col]=orientation[row][col]/length;}
+                }else{MatrixMult(model,vehicle->dir,model);MatrixTranslateVector(model,vehicle->pos);MatrixMult(normals,vehicle->dir,normals);}
+            }
+            glUniformMatrix4fv(modelLoc,1,GL_FALSE,&model[0][0]);
+            glUniformMatrix3fv(normalLoc,1,GL_FALSE,&normals[0][0]);glUniform1i(flagsLoc,d.flags);
             glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
@@ -100,6 +137,23 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
+EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car){
+    const char* names[]={"500gt.car","mini.car","diablo.car"};
+    if(car<0||car>2)return 0;
+    try{PortableStartVehicle(names[car]);driveCar=car;driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;}
+    catch(const std::exception& e){runtimeError=e.what();return 0;}
+}
+EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){driveRunning=false;drivePaused=false;driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();}
+EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16)});}
+EMSCRIPTEN_KEEPALIVE void rl_drive_pause(int paused){drivePaused=paused;driveClock.suspend();lastDriveTime=0;}
+EMSCRIPTEN_KEEPALIVE const char* rl_drive_fault(){return driveFault?runtimeError.c_str():"";}
+EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
+    auto* e=PortableVehicle();if(!e)return nullptr;auto* p=static_cast<tCarPhysics*>(e->physics);int contact=0;
+    for(int i=0;i<p->car.numWheels;i++)contact+=bool(p->wheels[i].onGround);
+    float v[]={e->pos.x,e->pos.y,e->pos.z,(~e->velo)*3.6f,p->rpm,float(p->gear),float(gFrameCount),float(contact),p->brake,p->throttle,p->steering,float(drivePaused),std::max(0.f,float(kStartGameDelaySeconds)-float(gFrameCount)/float(kFPS)),float(driveClock.droppedSeconds())};
+    std::copy(v,v+14,driveResult);return driveResult;
+}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}
 EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
     try{PortableOpenRoadWorld("city2.mapinfo","daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
     catch(const std::exception& e){runtimeError=e.what();return -1;}

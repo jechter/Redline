@@ -91,20 +91,19 @@ void CompileRoadPoints(int id){
 }
 void PortableResetRoadRuntime(){
     if(gFileTable)for(auto& [id,c]:cache)if(id<gFileTableSize&&gFileTable[id].parsedData==c->mesh){gFileTable[id].parsed=false;gFileTable[id].parsedData=nullptr;}
-    cache.clear();gMapInfo=nullptr;gGameInfo=nullptr;gRoadTypes=nullptr;gSurfaceTypes=nullptr;
+    cache.clear();gEnvironment=nullptr;gMapInfo=nullptr;gGameInfo=nullptr;gRoadTypes=nullptr;gSurfaceTypes=nullptr;
     for(auto& c:gCarEntities)c=nullptr;gNumCornerSigns=0;worldInfo={};
 }
 void PortableOpenRoadWorld(const char* mapName,const char* environmentName){
     auto parse=[](const char* name,int type,size_t size){int id=FileGetReference(const_cast<char*>(name));check(id>=0,"Missing road-world definition");return FileGetParsedDataPtr(id,type,int(size));};
     auto* map=static_cast<tMapInfo*>(parse(mapName,kParserTypeMapInfoDesc,sizeof(tMapInfo)));
-    auto* env=static_cast<tEnvironment*>(parse(environmentName,kParserTypeEnvironmentDesc,sizeof(tEnvironment)));
+    int environment=FileGetReference(const_cast<char*>(environmentName));check(environment>=0,"Missing road environment");
     auto* types=static_cast<tRoadTypeList*>(FileGetParsedDataPtr(map->roadTypes,kParserTypeRoadTypeDesc,sizeof(tRoadTypeList)));
-    auto* surfaces=static_cast<tSurfaceTypeList*>(FileGetParsedDataPtr(env->surfaceTypes,kParserTypeSurfaceTypeDesc,sizeof(tSurfaceTypeList)));
     auto* previousMap=gMapInfo;auto* previousTypes=gRoadTypes;auto* previousSurfaces=gSurfaceTypes;auto* previousGame=gGameInfo;
-    auto previousInfo=worldInfo;
-    gMapInfo=map;gRoadTypes=types;gSurfaceTypes=surfaces;gGameInfo=&worldInfo;worldInfo={};
+    auto previousInfo=worldInfo;auto* previousEnvironment=gEnvironment;
+    gMapInfo=map;gRoadTypes=types;gGameInfo=&worldInfo;worldInfo={};
     worldInfo.map=FileGetReference(const_cast<char*>(mapName));worldInfo.reverse=map->reverse;
-    try{CompileRoadPoints(map->road);}
-    catch(...){gMapInfo=previousMap;gRoadTypes=previousTypes;gSurfaceTypes=previousSurfaces;gGameInfo=previousGame;worldInfo=previousInfo;throw;}
+    try{LoadEnvironment(environment);worldInfo.environment=environment;CompileRoadPoints(map->road);}
+    catch(...){gMapInfo=previousMap;gRoadTypes=previousTypes;gSurfaceTypes=previousSurfaces;gGameInfo=previousGame;worldInfo=previousInfo;gEnvironment=previousEnvironment;throw;}
 }
 int PortableRoadSegmentCount(){return gMapInfo?PortableRoadData(gMapInfo->road)->roadSize-1:0;}
