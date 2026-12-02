@@ -47,6 +47,8 @@ function selectView(next) {
   $('car').disabled=view==='city';
   $('title').textContent=view==='city'?scene.track.name:scene.cars[car].name;
   $('sceneLabel').textContent=view==='city'?'Original track geometry':'Original vehicle geometry';
+  $('mass').textContent=Math.round(runtime._rl_car_value(car,0)).toLocaleString()+' kg';
+  $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
 }
 $('studio').onclick=()=>selectView('studio');$('city').onclick=()=>selectView('city');
@@ -79,7 +81,11 @@ requestAnimationFrame(animate);
   resize();if(!runtime._rl_init())throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
   scene=await response.json();if(scene.version!==1)throw new Error('Unsupported asset bundle version');
-  const keys=Object.keys(scene.meshes);total=scene.textures.length+keys.length;
+  const keys=Object.keys(scene.meshes);total=scene.textures.length+keys.length+1;
+  const runtimeData=await fetchFile("assets/runtime.rlbin");
+  if(!withBytes(runtimeData,ptr=>runtime._rl_mount_runtime(ptr,runtimeData.byteLength)))
+    throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+  $("definitions").textContent=runtime._rl_definition_count();$("indexed").textContent=runtime._rl_asset_count().toLocaleString();
   const textureIds=[];
   const textureData=await parallel(scene.textures,t=>fetchFile('assets/'+t.file));
   for(const [i,t] of scene.textures.entries()) {

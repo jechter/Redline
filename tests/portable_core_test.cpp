@@ -11,6 +11,16 @@ int main() {
     MemoryResizeBlock(p,64);assert(MemoryBlockSize(p)==64);
     bool caught=false;try{MemoryResizeBlock(p,256);}catch(const std::runtime_error&){caught=true;}assert(caught);
     MemoryFreeBlock(p);MemoryFreeBlock(nullptr);
+    {
+        redline::AllocationGroup group;
+        {redline::AllocationScope scope(&group);
+            void* a=MemoryAllocateBlock(17);MemoryAllocateBlock(19);assert(group.bytes==36);
+            MemoryFreeBlock(a);assert(group.bytes==19);
+            bool budget=false;try{MemoryAllocateBlock(redline::AllocationGroup::limit);}catch(const std::runtime_error&){budget=true;}assert(budget);
+        }
+        assert(redline::allocationGroup==nullptr);
+        // Remaining block is reclaimed automatically by group's destructor.
+    }
     tMatrix3 identity,rotation,copy;MatrixIdentity(identity);MatrixCopy(identity,copy);assert(MatrixVerify(copy));
     tVector3 v=Vector(1,2,3);assert(VectorEqual(v*identity,v));
     EulerAnglesToMatrix(Vector(0,float(PI/2),0),rotation);

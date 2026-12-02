@@ -8,6 +8,10 @@
 #include <cstdint>
 #include <vector>
 #include "vectors.h"
+#include "runtime_assets.h"
+#include "fileio.h"
+#include "carphysics.h"
+#include <string>
 
 struct Geometry { GLuint vao, vbo; int vertices; };
 struct Draw { int mesh, first, count, texture, light, flags, scene; tMatrix4 model; tMatrix3 normal; };
@@ -20,6 +24,8 @@ static int activeScene=0, width=1,height=1;
 static float yaw=0.7f,pitch=0.3f,distance=7;
 static tVector3 target={0,0.65f,0};
 static unsigned frames=0;
+static std::string runtimeError;
+static unsigned runtimeDefinitions=0;
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -68,6 +74,26 @@ static void render() {
     glDepthMask(GL_TRUE);++frames;
 }
 extern "C" {
+EMSCRIPTEN_KEEPALIVE int rl_mount_runtime(const uint8_t* bytes,size_t size) {
+    try {
+        PortableMountAssets(bytes,size);
+        gFileErrorReporting=false;
+        runtimeDefinitions=PortableValidateDefinitions();
+        runtimeError.clear();return 1;
+    } catch(const std::exception& e){runtimeError=e.what();return 0;}
+}
+EMSCRIPTEN_KEEPALIVE const char* rl_runtime_error(){return runtimeError.c_str();}
+EMSCRIPTEN_KEEPALIVE unsigned rl_definition_count(){return runtimeDefinitions;}
+EMSCRIPTEN_KEEPALIVE int rl_asset_count(){return gFileTableSize;}
+EMSCRIPTEN_KEEPALIVE unsigned rl_definition_warnings(){return PortableDefinitionWarnings();}
+EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
+    static char names[][16]={"500gt.car","mini.car","diablo.car"};
+    if(car<0||car>2)return -1;
+    try{
+        auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(names[car]),kParserTypeCarDesc,sizeof(tCarDefinition)));
+        switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
+    }catch(const std::exception& e){runtimeError=e.what();return -1;}
+}
 EMSCRIPTEN_KEEPALIVE int rl_init() {
     EmscriptenWebGLContextAttributes attr;emscripten_webgl_init_context_attributes(&attr);
     attr.majorVersion=2;attr.depth=true;attr.stencil=true;attr.alpha=false;

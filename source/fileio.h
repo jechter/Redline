@@ -1,6 +1,10 @@
 #ifndef __FILEIO
 #define __FILEIO
 
+#ifdef REDLINE_PORTABLE
+#include "../platform/types.h"
+#endif
+
 
 #define kFileErr -1
 #define kMaxFiles 32768

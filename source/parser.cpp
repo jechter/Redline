@@ -116,6 +116,10 @@ tFileRef TestForFile(char *verifyLabel,char *label,char* data,int *dst)
 //string resembling one line of the file
 //into the appropiate data fields of the file's structure in memory. 
 
+#ifdef REDLINE_PORTABLE
+#include "../platform/parser_checks.h"
+#endif
+
 int ParseRoadTypeDescLine(char *label,char *data,tRoadTypeList *types,int arrayPos,int arrayPos2)
 {
 	if(TestForInt("numTypes",label,data,&types->numTypes)){
@@ -795,14 +799,18 @@ int ParseCarDescLine(char *label,char *data,tCarDefinition *car,int arrayPos,int
 //buffersize: the size of the string buffer at line.
 void GetLine(char *line,char **filePos,char *fileEnd,int buffersize)
 {
-	char *lineSeek=*filePos;
-	while(*lineSeek!='\n'&&*lineSeek!='\r'&&lineSeek<fileEnd&&lineSeek<*filePos+buffersize-1)
-		lineSeek++;
-	memcpy(line,*filePos,lineSeek-*filePos);
-	line[lineSeek-*filePos]='\0';
-	*filePos=lineSeek;
-	while(**filePos!='\n'&&**filePos!='\r'&&*filePos<fileEnd)(*filePos)++;
-	(*filePos)++;
+	if(buffersize<1)return;
+    char* begin=*filePos;
+    char* end=begin;
+    while(end<fileEnd&&*end!='\n'&&*end!='\r')++end;
+    size_t length=size_t(end-begin);
+#ifdef REDLINE_PORTABLE
+    if(length>=size_t(buffersize))throw std::runtime_error("Definition line exceeds parser buffer");
+#endif
+    size_t copied=length<size_t(buffersize-1)?length:size_t(buffersize-1);
+    memcpy(line,begin,copied);line[copied]=0;
+    if(end<fileEnd){char newline=*end++;if(end<fileEnd&&newline=='\r'&&*end=='\n')++end;}
+    *filePos=end;
 }
 
 #define kCryptKey 0x42
@@ -816,10 +824,15 @@ void CryptData(char *data,int size)
 int ParseFile(tFileRef fileId, void *dataBuffer,int fileType)
 {
 	char *fileData=(char*)FileGetDataPtr(fileId);
+	if(!fileData||!dataBuffer)return false;
 	char *filePos=fileData;
 	
 	if(fileType==kParserTypeCareerDataDesc)
-		CryptData(fileData,FileGetSize(fileId));
+#ifdef REDLINE_PORTABLE
+        throw std::runtime_error("Encrypted career parser unsupported; source bytes must stay unchanged");
+#else
+        CryptData(fileData,FileGetSize(fileId));
+#endif
 		
 	int fileLenght=FileGetSize(fileId);
 	int arrayPos=0;
@@ -843,15 +856,21 @@ int ParseFile(tFileRef fileId, void *dataBuffer,int fileType)
 		else 
 			data=NULL;
 
-		if(data)
-			if(label[0]!=';')
-				if(label[0]=='#')
-					if(label[1]=='#')
-						sscanf(data,"%d",&arrayPos2);
-					else
-						sscanf(data,"%d",&arrayPos);
-				else 
-					switch(fileType)
+        if(!data||label[0]==';')continue;
+        if(label[0]=='#') {
+            int* index=label[1]=='#'?&arrayPos2:&arrayPos;
+#ifdef REDLINE_PORTABLE
+            redline::parserInt("arrayIndex",data,index);
+            redline::parserRequire(*index>=0&&*index<16384,"Definition index exceeds limit");
+#else
+            sscanf(data,"%d",index);
+#endif
+            continue;
+        }
+#ifdef REDLINE_PORTABLE
+        redline::checkParserLine(label,dataBuffer,fileType,arrayPos,arrayPos2);
+#endif
+        switch(fileType)
 					{
 						case kParserTypeCarDesc:
 							ParseCarDescLine(label,data,(tCarDefinition*)dataBuffer,arrayPos,arrayPos2);
@@ -905,4 +924,5 @@ int ParseFile(tFileRef fileId, void *dataBuffer,int fileType)
 		if(fileId!=FileGetReference("mini.car"))
 			((tCarDefinition*)dataBuffer)->demoAvailable=false;
 	
+	return true;
 }

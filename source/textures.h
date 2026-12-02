@@ -2,7 +2,11 @@
 #define __TEXTURES
 
 #include "fileio.h"
+#ifdef REDLINE_PORTABLE
+#include "../platform/gl_types.h"
+#else
 #include <OpenGL/gl.h>
+#endif
 
 typedef struct{
 	tFileRef texture;

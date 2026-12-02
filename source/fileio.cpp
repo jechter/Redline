@@ -11,7 +11,11 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include "fileio.h"
+#ifdef REDLINE_PORTABLE
+#include "../platform/runtime_assets.h"
+#else
 #include "AmbrosiaTools/platform.h"
+#endif
 #include "gamemem.h"
 #include "error.h"
 #include "parser.h"
@@ -72,7 +76,7 @@ char gValidateNames[][256]={
 	"snow.road",
 };
 
-int gValidateChecksums[]={
+unsigned int gValidateChecksums[]={
 	0xc98d7f36,
 	0x833e4a7d,
 	0xdcd7e89,
@@ -119,6 +123,9 @@ int gValidateChecksums[]={
 //Initialize file reference table
 void FileInitIO()
 {
+#ifdef REDLINE_PORTABLE
+	PortableInitializeIO();
+#else
 	gFileTableExtendedSize=0;
 	gFileTableSize=0;
 	gFileTable=(tFileTableEntry*)calloc(kMaxFiles,sizeof(tFileTableEntry));
@@ -134,6 +141,7 @@ void FileInitIO()
 		}
 		//printf("0x%x,\n",FileGetChecksum(FileGetReference(gValidateNames[i])));
 	}
+#endif // REDLINE_PORTABLE
 }
 
 void FileRescanDirectory()
@@ -146,9 +154,10 @@ void FileRescanDirectory()
 
 void FileReleaseData(tFileRef reference)
 {
-	if(gFileTable[reference].loaded)
+	if(reference>=0&&reference<gFileTableSize+gFileTableExtendedSize&&gFileTable[reference].loaded)
 	{
 		MemoryFreeBlock(gFileTable[reference].data);
+		gFileTable[reference].data=NULL;
 		gFileTable[reference].loaded=false;
 	}
 }
@@ -164,7 +173,7 @@ int gFileErrorReporting=true;
 //Search file reference table for a file matching a name and return its reference number
 tFileRef FileGetReference(char *name)
 {
-	if(*name=='\0')
+	if(!name||*name=='\0'||strlen(name)>=kMaxFileNameLength)
 		return -1;
 	//the key to search for	
 	tFileTableEntry key;
@@ -219,7 +228,8 @@ tFileRef FileGetReference(char *name)
 
 tFileRef FileGetIndexedReference(tFileRef base,int i)
 {
-	if(i>0)
+	if(base<0||base>=gFileTableSize+gFileTableExtendedSize)return kFileErr;
+	if(i>0&&base>0)
 	{
 		char nameCopy[kMaxFileNameLength];
 		strcpy(nameCopy,FileGetName(base));
@@ -229,13 +239,13 @@ tFileRef FileGetIndexedReference(tFileRef base,int i)
 		if(found)
 		{
 			*found='\0';
-			sprintf(indexedName,"%s#%x.%s",nameCopy,i,found+1);
+			if(snprintf(indexedName,sizeof(indexedName),"%s#%x.%s",nameCopy,i,found+1)>=int(sizeof(indexedName)))return base;
 		}
 		else
-			sprintf(indexedName,"%s#%x",nameCopy,i);
+			if(snprintf(indexedName,sizeof(indexedName),"%s#%x",nameCopy,i)>=int(sizeof(indexedName)))return base;
 		
 		int seek=base-1;
-		while(_stricmp(gFileTable[seek].name,indexedName)>0&&seek>0)
+		while(seek>0&&_stricmp(gFileTable[seek].name,indexedName)>0)
 			seek--;
 		
 		if(_stricmp(gFileTable[seek].name,indexedName))
@@ -326,12 +336,21 @@ unsigned int FileGetChecksum(tFileRef reference)
 {
 	if(reference<0||reference>=gFileTableExtendedSize+gFileTableSize)
 		return 0;
+#ifdef REDLINE_PORTABLE
+	return PortableLegacyChecksum(reference);
+#else
 	return MemoryChecksum(FileGetDataPtr(reference),FileGetSize(reference));
+#endif
 }
 
 //Changes a file's contents to data, and writes the file to disk.
 void FileSetData(tFileRef reference,void *data)
 {
+#ifdef REDLINE_PORTABLE
+	// Reject before taking ownership or modifying immutable stock cache data.
+	FileStoreData(reference);
+	return;
+#endif
 	if(reference<0||reference>=gFileTableExtendedSize+gFileTableSize)
 		return;
 	if(gFileTable[reference].loaded&&data!=gFileTable[reference].data)
@@ -346,6 +365,9 @@ void FileSetData(tFileRef reference,void *data)
 //and return a pointer to parsed data structure
 void* FileGetParsedDataPtr(tFileRef reference, int parserType, int dataSize)
 {
+#ifdef REDLINE_PORTABLE
+	return PortableParsedData(reference,parserType,dataSize);
+#else
 	if(reference<0||reference>=gFileTableExtendedSize+gFileTableSize)
 		return NULL;
 	if(!gFileTable[reference].parsed)
@@ -355,4 +377,5 @@ void* FileGetParsedDataPtr(tFileRef reference, int parserType, int dataSize)
 		gFileTable[reference].parsed=true;
 	}
 	return gFileTable[reference].parsedData;		
+#endif // REDLINE_PORTABLE
 }

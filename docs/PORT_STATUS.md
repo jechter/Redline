@@ -56,3 +56,29 @@ Next implementation slice:
 5. Then restore UI/replays/audio/effects and pursue the remaining milestones in `WASM_PORT_PLAN.md`.
 
 Current rendering is intentionally approximate: no reflection pass, per-triangle transparency sort, original environment lighting, shadow/stencil passes, procedural road generation, animated textures or full material parity. Cars are static assets, not simulated vehicles. No SDK code was copied into the new platform or browser implementations.
+
+## Milestone 02 — original runtime definitions
+
+The preview now compiles **the original `fileio.cpp` and `parser.cpp`** into WebAssembly alongside `vectors.cpp`. Vehicle mass/power shown in the sidebar are obtained from the original C++ parser's typed structs, not the offline scene JSON. This advances the first item of the next-slice list above; road/contact compilation and physics are still next.
+
+### Runtime bootstrap and ownership
+
+`tools/asset/build_runtime.py` generates `assets/runtime.rlbin` (710,365 bytes): all **1,623** original canonical filenames plus **115** resident original payloads (108 text definitions and 7 binary roads). Absent model/texture/audio payloads remain explicitly nonresident in this runtime name index; the visual preview still loads its separately converted GPU assets. Requesting a nonresident payload throws a descriptive error, not an empty or fabricated asset. This is the initial dependency-bundle seam, not a fully general streaming/plugin loader.
+
+The runtime backend implements lazy reads, partial reads, case-insensitive lookup, cached typed parsing and safe release/remount. Each definition's nested allocations belong to an allocation group with a 64 MiB per-definition budget, released as a unit on parse failure or unmount. Raw loaded bytes have a separate lifetime and are unchanged by successful stock parsing. Parsed cache type/struct-size mismatches are rejected. Stock writes, rescans and legacy `MemoryChecksum` calls explicitly fail; writable config/IDBFS overlays and legacy checksum compatibility are **not implemented**. Portable `FileInitIO()` initializes the runtime index only; it does not claim the old checksum gate has passed.
+
+The original parser's field handlers remain in use. Portable guards check counts/indexes, numeric values and string destination sizes before evaluating legacy array-pointer expressions. Bounded line reading fixes an EOF overread, handles CR/LF/CRLF and final lines without a newline, and rejects oversized lines. The parser now returns an explicit success value. The original signed checksum constant array was made unsigned to compile cleanly without narrowing; no checksum values were altered.
+
+A full stock sweep reports **67 malformed quoted-string fields** ignored for compatibility (several original roadtypes omit the closing quote). This matches the old helper's ignore behavior; the new path counts those diagnostics rather than repairing the data or treating the files as valid strict syntax. This is not a claim that arbitrary untrusted plugins have been exhaustively fuzzed.
+
+### Verification
+
+- CTest **5/5 passed**, including fixture-based runtime API/parse-error/cache/ownership tests.
+- Native integration sweep: all **108** resident stock text definitions parsed twice across remounts; exact raw bytes preserved; known Mustang mass/power/wheel count checked.
+- The same fixture and full-stock tests passed as wasm under Node, including exception/failure paths and repeated remounts.
+- Full native runtime tests passed under Clang 19 ASan/UBSan, with leak checking, including all stock definitions and release-without-reload cleanup.
+- Browser smoke test checks 108 parsed definitions, 1,623 indexed names, Mustang mass 1,528 kg, power 264,723 W and 4 wheels, plus the previous visual/interaction/error checks.
+
+### Deferred tire/transparency issue (author feedback)
+
+Tire sidewalls can appear with inside surfaces ahead of outside surfaces. No wheel rotation/transform change has been made: this may be the preview's coarse transparent-group ordering/depth-write behavior, not an orientation error. Address it for the whole-game renderer later. Prefer alpha-tested/cutout rendering with solid visible pixels writing depth, rather than porting the old manual sort of every transparent polygon. Genuine translucent glass/particles still need an appropriate blended/depth-managed pass. Acceptance scenes must include both sides of the wheels, overlapping vehicles, glass, fences and foliage. See the rendering migration section of `WASM_PORT_PLAN.md`.

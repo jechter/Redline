@@ -1,7 +1,9 @@
 #ifndef __TEXTURESIMPORT
 #define __TEXTURESIMPORT
 
+#ifndef REDLINE_PORTABLE
 #include <OpenGL/gl.h>
+#endif
 
 typedef struct{
 	char url[256];

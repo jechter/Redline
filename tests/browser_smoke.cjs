@@ -9,6 +9,12 @@ const { chromium } = require('playwright');
     const base=process.env.REDLINE_URL||'http://127.0.0.1:8080';
     await page.goto(base);
     await page.waitForFunction(()=>window.redlinePreview, null, {timeout:60000});
+    assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_definition_count()),108);
+    assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_asset_count()),1623);
+    assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_car_value(0,0)),1528);
+    assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_car_value(0,1)),264723);
+    assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_car_value(0,3)),4);
+    assert.equal(await page.locator('#mass').innerText(),'1,528 kg');
     for (const [id,name] of [['0','Mustang'],['1','Mini'],['2','Diablo']]) {
       await page.selectOption('#car',id);
       assert.match(await page.locator('#title').innerText(),new RegExp(name,'i'));
@@ -33,6 +39,6 @@ const { chromium } = require('playwright');
     await bad.route('**/assets/scene.json',r=>r.fulfill({status:404,body:'missing'}));
     await bad.goto(base);await bad.waitForFunction(()=>document.querySelector('#error').textContent);
     assert.match(await bad.locator('#error').innerText(),/manifest missing/);
-    console.log('PASS: 3 cars, city, orbit/reset, advancing WASM frames, GL errors, mobile layout, missing-manifest error.');
+    console.log('PASS: original parser (108 definitions / 1623 references), typed car specs, 3 cars, city, orbit/reset, advancing WASM frames, GL errors, mobile layout, missing-manifest error.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,6 +1,6 @@
 # Redline — WebAssembly port
 
-Original Redline sources, with a work-in-progress browser port. **This is not yet a playable racing game.** The current build is an asset/rendering diagnostic: three stock cars and the City Short Circuit, rendered in C++/WebGL 2 with the original vector/matrix code.
+Original Redline sources, with a work-in-progress browser port. **This is not yet a playable racing game.** The current build is an asset/rendering diagnostic: three stock cars and the City Short Circuit, rendered in C++/WebGL 2 with the original vector/matrix code. The original C++ file API/parser also runs in wasm and supplies the vehicle specifications shown in the sidebar.
 
 ## Build the browser preview
 
