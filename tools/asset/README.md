@@ -1,0 +1,31 @@
+# Portable package validation (M0)
+
+These tools do not require Carbon, Ambrosia SDKs, or a running game. Original packer sources remain unchanged under `packer/`.
+
+## Build and test
+
+```sh
+cmake -S tools/asset -B /tmp/redline-assets-build -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/redline-assets-build
+ctest --test-dir /tmp/redline-assets-build --output-on-failure
+python3 tools/asset/inspect_package.py data.redplug \
+  --decoder /tmp/redline-assets-build/libredline_lzrw3a.so \
+  --manifest /tmp/redline-data-manifest.json
+```
+
+On macOS use the built `.dylib` library instead of `.so`. The inspector itself uses only Python's standard library. Omit `--decoder` for table-only validation. The default decoded-entry allocation cap is 128 MiB; change it explicitly with `--max-entry-mib` for larger trusted inputs. Keep generated manifests outside Git for now.
+
+`lzrw3a.cpp` is a new bounded decoder based on the algorithm in Ross Williams' public-domain implementation. It uses offsets instead of pointer-width-dependent hash entries. It supports initial dictionary matches, overlapping copies and literal/copy blocks, checks input/output bounds, and requires the exact declared decoded size. This is a decoder only, not a compressor or general-purpose sandbox. The C ABI expects separate, valid caller-provided buffers; partial output on error must be discarded.
+
+The inspector validates the magic, table size, names, duplicates and payload ranges/overlap. It skips all-zero table slots and hashes each decoded asset into a deterministic JSON manifest without extracting asset files. It reads the whole original package into host memory; this is an offline diagnostic tool, not the eventual browser streaming loader.
+
+## Results on the supplied data
+
+- All **1,623 nonempty entries** decoded successfully, with exact declared output sizes: **617,921,798 bytes** in total.
+- Compared every decoded entry byte-for-byte against the supplied original `compress_decompress` implementation using a temporary native wrapper: **all matched**. The wrapper was built as C++14 on this LP64 Linux host with work memory sized for 4,096 native pointers plus alignment padding. This checks compatibility, not the memory safety of the historical implementation; only trusted package data was passed to it.
+- Package SHA-256: `ecd95f91ec9ecdee45de2af44a5f79650c1d32e35f9260effc41ed8d282a5379`.
+- Unit tests cover copy mode, literal mode, initial dictionary references, overlapping matches, truncation and output-length failures, plus 50,000 deterministic random malformed decoder inputs and malformed package tables.
+- CTest: **2/2 passed**. An AddressSanitizer/UndefinedBehaviorSanitizer build was attempted, but the installed Clang lacks its sanitizer runtime libraries; sanitizer testing is still outstanding. Random malformed-input testing without sanitizers is not a safety proof.
+- Representative car/map/font/environment definitions decoded to plausible original text. A sound sample (`barricade.wav.ima`) starts with `asnd` and contains `mIMA`: it is not simply a standard WAV renamed `.ima`. Its container and codec still need a separate decoder/conversion test.
+
+The full manifest from this workspace is at `/persistent/redline-reference/data-manifest.json`. Decoded hashes establish a repeatable baseline; they do not prove that the assets match the game's legacy `MemoryChecksum` values or that every binary asset parses/render correctly. Next: validate model/road/texture headers and stock-car/track dependency closure, then implement the portable runtime.

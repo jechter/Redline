@@ -1,0 +1,6 @@
+# Local Python tooling caches
+__pycache__/
+*.pyc
+
+# Out-of-tree portable build outputs
+/build/
