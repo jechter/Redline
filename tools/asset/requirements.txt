@@ -1,0 +1,2 @@
+# Offline legacy texture conversion only; not shipped into the browser.
+Pillow==12.1.1

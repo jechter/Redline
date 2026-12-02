@@ -1,5 +1,7 @@
 # Redline → WebAssembly port plan
 
+Implementation progress: [asset/rendering bootstrap status](PORT_STATUS.md). The original plan below remains the roadmap, not a claim that every gate is complete.
+
 ## Recommendation
 
 Keep the original C++ game and simulation. Replace its operating-system and proprietary-library integrations with a small portable platform layer, and port its renderer to WebGL 2. Use Emscripten + SDL2 + CMake, initially single-threaded. Make **one original car driving on one original track in a browser** the first playable target, not a fully restored main menu or multiplayer.

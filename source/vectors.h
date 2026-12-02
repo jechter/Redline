@@ -1,6 +1,8 @@
 #ifndef __VECTORS
 #define __VECTORS
 
+#include <math.h>
+
 typedef struct{
 	float x,y;
 } tVector2;

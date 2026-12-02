@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run from any directory. Requires CMake, a C++ compiler, Emscripten and Pillow.
+set -eu
+cd "$(dirname "$0")/.."
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --parallel
+ctest --test-dir build/native --output-on-failure
+# Library suffix differs on macOS.
+LIB=build/native/tools/asset/libredline_lzrw3a.so
+if [ "$(uname -s)" = Darwin ]; then LIB=build/native/tools/asset/libredline_lzrw3a.dylib; fi
+python3 tools/asset/audit_dependencies.py data.redplug --decoder "$LIB" --output build/dependency-audit.json
+python3 tools/asset/build_preview.py data.redplug --decoder "$LIB" --output build/web/assets
+emcmake cmake -S . -B build/web -DCMAKE_BUILD_TYPE=Release
+cmake --build build/web --parallel
+printf '\nBuilt preview. Serve build/web over HTTP (not file://).\n'

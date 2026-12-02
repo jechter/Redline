@@ -10,3 +10,5 @@ enable_testing()
 add_test(NAME asset_decoder COMMAND asset_decoder_test)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME package_index COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test_package_index.py)
+
+add_test(NAME asset_formats COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test_asset_formats.py)

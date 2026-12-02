@@ -4,3 +4,6 @@ __pycache__/
 
 # Out-of-tree portable build outputs
 /build/
+
+# Python development environment
+/.venv/

@@ -1,0 +1,146 @@
+// M1/M2 diagnostic renderer. This is not the race simulation or a GL emulator.
+#include <GLES3/gl3.h>
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdint>
+#include <vector>
+#include "vectors.h"
+
+struct Geometry { GLuint vao, vbo; int vertices; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; tMatrix4 model; tMatrix3 normal; };
+static std::vector<Geometry> meshes;
+static std::vector<GLuint> textures;
+static std::vector<Draw> draws;
+static GLuint program, white;
+static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc;
+static int activeScene=0, width=1,height=1;
+static float yaw=0.7f,pitch=0.3f,distance=7;
+static tVector3 target={0,0.65f,0};
+static unsigned frames=0;
+
+static GLuint shader(GLenum type,const char* src) {
+    GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
+    GLint ok;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
+    if (!ok) { char log[4096];glGetShaderInfoLog(s,sizeof(log),nullptr,log);std::printf("Shader: %s\n",log);glDeleteShader(s);return 0; }
+    return s;
+}
+static void perspective(float* m,float aspect) {
+    std::fill(m,m+16,0.f);float f=1/std::tan(0.7f/2),n=0.05f,z=4000;
+    m[0]=f/aspect;m[5]=f;m[10]=(z+n)/(n-z);m[11]=-1;m[14]=2*z*n/(n-z);
+}
+static void lookAt(float* m,tVector3 eye,tVector3 at) {
+    tVector3 z=!(eye-at),x=!(Vector(0,1,0)%z),y=z%x;
+    float a[16]={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,-(x*eye),-(y*eye),-(z*eye),1};
+    std::copy(a,a+16,m);
+}
+static void render() {
+    int w,h;emscripten_get_canvas_element_size("#canvas",&w,&h);
+    width=std::max(1,w);height=std::max(1,h);glViewport(0,0,width,height);
+    if(activeScene==0)glClearColor(.055f,.065f,.085f,1);else glClearColor(.46f,.62f,.72f,1);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+    glUseProgram(program);
+    tVector3 eye=target+Vector(std::sin(yaw)*std::cos(pitch),std::sin(pitch),std::cos(yaw)*std::cos(pitch))*distance;
+    float view[16],projection[16];lookAt(view,eye,target);perspective(projection,float(width)/height);
+    glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
+    glUniform1f(fogLoc,activeScene==0?0.f:.0006f);
+    // Opaque before alpha. Original per-triangle transparency sorting is later.
+    for(int pass=0;pass<2;++pass) {
+        if(pass) {glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}
+        else {glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
+        for(const auto& d:draws) {
+            if(d.scene!=activeScene || bool(d.flags&2)!=bool(pass))continue;
+            const auto& g=meshes[d.mesh];
+            glUniformMatrix4fv(modelLoc,1,GL_FALSE,&d.model[0][0]);
+            glUniformMatrix3fv(normalLoc,1,GL_FALSE,&d.normal[0][0]);glUniform1i(flagsLoc,d.flags);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
+            // Legacy model winding is preserved; only explicitly double-sided
+            // materials bypass culling.
+            if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
+            glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,d.light<0?white:textures[d.light]);
+            glBindVertexArray(g.vao);glDrawArrays(GL_TRIANGLES,d.first,d.count);
+        }
+    }
+    glDepthMask(GL_TRUE);++frames;
+}
+extern "C" {
+EMSCRIPTEN_KEEPALIVE int rl_init() {
+    EmscriptenWebGLContextAttributes attr;emscripten_webgl_init_context_attributes(&attr);
+    attr.majorVersion=2;attr.depth=true;attr.stencil=true;attr.alpha=false;
+    auto context=emscripten_webgl_create_context("#canvas",&attr);
+    if(context<=0)return 0;emscripten_webgl_make_context_current(context);
+    const char* vs=R"(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;layout(location=3) in vec2 uv2;
+uniform mat4 model,view,projection;uniform mat3 normalMatrix;
+out vec3 n;out vec2 texcoord;out vec2 lightcoord;out float depth;
+void main(){vec4 p=view*model*vec4(position,1);depth=-p.z;gl_Position=projection*p;
+n=normalMatrix*normal;texcoord=uv;lightcoord=uv2;})";
+    const char* fs=R"(#version 300 es
+precision highp float;
+in vec3 n;in vec2 texcoord;in vec2 lightcoord;in float depth;
+uniform sampler2D diffuseMap,lightMap;uniform int flags;uniform float fogDensity;
+out vec4 color;
+void main(){vec4 c=texture(diffuseMap,texcoord);if((flags&16)!=0&&c.a<0.5)discard;
+float light=(flags&2048)!=0?1.0:0.55+0.45*abs(dot(normalize(n),normalize(vec3(.4,.8,.5))));
+vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*light;
+
+float fog=1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,vec3(.46,.62,.72),fog);
+color=vec4(rgb,(flags&2)!=0?c.a:1.0);})";
+    GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return 0;
+    program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);
+    glDeleteShader(v);glDeleteShader(f);GLint ok;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)return 0;
+    glUseProgram(program);
+    viewLoc=glGetUniformLocation(program,"view");projLoc=glGetUniformLocation(program,"projection");
+    modelLoc=glGetUniformLocation(program,"model");normalLoc=glGetUniformLocation(program,"normalMatrix");
+    flagsLoc=glGetUniformLocation(program,"flags");fogLoc=glGetUniformLocation(program,"fogDensity");
+    glUniform1i(glGetUniformLocation(program,"diffuseMap"),0);glUniform1i(glGetUniformLocation(program,"lightMap"),1);
+    glGenTextures(1,&white);glBindTexture(GL_TEXTURE_2D,white);uint8_t pixel[4]={255,255,255,255};
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
+    emscripten_set_main_loop(render,0,false);return 1;
+}
+EMSCRIPTEN_KEEPALIVE int rl_texture(int w,int h,const uint8_t* pixels) {
+    if(w<1||h<1||w>4096||h>4096)return -1;
+    GLuint id;glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    glGenerateMipmap(GL_TEXTURE_2D);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    textures.push_back(id);return int(textures.size()-1);
+}
+EMSCRIPTEN_KEEPALIVE int rl_mesh(const float* vertices,int count) {
+    if(count<=0||count>3000000)return -1;
+    Geometry g;g.vertices=count;glGenVertexArrays(1,&g.vao);glBindVertexArray(g.vao);
+    glGenBuffers(1,&g.vbo);glBindBuffer(GL_ARRAY_BUFFER,g.vbo);
+    glBufferData(GL_ARRAY_BUFFER,size_t(count)*40,vertices,GL_STATIC_DRAW);
+    const int sizes[]={3,3,2,2},offsets[]={0,12,24,32};
+    for(int i=0;i<4;i++){glEnableVertexAttribArray(i);glVertexAttribPointer(i,sizes[i],GL_FLOAT,GL_FALSE,40,reinterpret_cast<void*>(offsets[i]));}
+    meshes.push_back(g);return int(meshes.size()-1);
+}
+EMSCRIPTEN_KEEPALIVE int rl_draw(int mesh,int first,int count,int tex,int light,int flags,int scene,const float* transform) {
+    if(mesh<0||mesh>=int(meshes.size())||first<0||count<0||first>meshes[mesh].vertices-count||
+       tex < -1 || light < -1 || tex>=int(textures.size()) || light>=int(textures.size()))return 0;
+    Draw d;d.mesh=mesh;d.first=first;d.count=count;d.texture=tex;d.light=light;d.flags=flags;d.scene=scene;
+    tMatrix3 rotation;EulerAnglesToMatrix(Vector(transform[3],transform[4],transform[5])*float(kDegreeRadians),rotation);
+    MatrixIdentity(d.model);MatrixMult(d.model,rotation,d.model);
+    // Scale basis vectors; normals use inverse scale followed by rotation.
+    MatrixCopy(rotation,d.normal);
+    for(int i=0;i<3;i++) {
+        float scale=transform[6+i];if(!std::isfinite(scale)||std::abs(scale)<1e-8)return 0;
+        for(int j=0;j<3;j++){d.model[i][j]*=scale;d.normal[i][j]/=scale;}
+    }
+    MatrixTranslate(d.model,transform[0],transform[1],transform[2]);draws.push_back(d);return 1;
+}
+EMSCRIPTEN_KEEPALIVE void rl_camera(int scene,float a,float b,float zoom,float x,float y,float z) {
+    activeScene=scene;yaw=a;pitch=std::clamp(b,-1.45f,1.45f);distance=std::clamp(zoom,.3f,2000.f);target=Vector(x,y,z);
+}
+EMSCRIPTEN_KEEPALIVE unsigned rl_frames() {return frames;}
+EMSCRIPTEN_KEEPALIVE int rl_gl_error(){return glGetError();}
+}
