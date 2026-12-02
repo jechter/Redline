@@ -53,9 +53,9 @@ function selectView(next) {
   $('driving').hidden=view!=='drive';
   $('caption').textContent=view==='drive'?'W/A/S/D · Space handbrake · R reset · P pause · Drag camera':'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   $('contact').hidden=view!=='city';
-  $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+' · solo drive':scene.cars[car].name;
+  $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+' · solo race':scene.cars[car].name;
   $('sceneLabel').textContent=view==='city'?'Original track geometry':view==='drive'?'Original physics · 75 Hz':'Original vehicle geometry';
-  $('status').textContent=view==='drive'?'Road-only driving · original C++ physics':'Ready · Original assets / WASM renderer';
+  $('status').textContent=view==='drive'?'Solo race · original physics + map entities':'Ready · Original assets / WASM renderer';
   $('mass').textContent=Math.round(runtime._rl_car_value(car,0)).toLocaleString()+' kg';
   $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
@@ -86,10 +86,11 @@ function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(
 function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 function startDrive(){
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
-  if(!runtime._rl_drive_start(car)){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
+  if(!runtime._rl_drive_start(car,Number($('laps').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
 }
 $('drive').onclick=startDrive;$('restartDrive').onclick=startDrive;
+$('laps').onchange=()=>{if(view==='drive')startDrive();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 window.addEventListener('keydown',event=>{
   if(view!=='drive'||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
@@ -131,7 +132,7 @@ requestAnimationFrame(animate);
   runtime = await createRedline({canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))});
   resize();if(!runtime._rl_init())throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
-  scene=await response.json();if(scene.version!==1)throw new Error('Unsupported asset bundle version');
+  scene=await response.json();if(scene.version!==2)throw new Error('Unsupported asset bundle version');
   const keys=Object.keys(scene.meshes);total=scene.textures.length+keys.length+1;
   const runtimeData=await fetchFile("assets/runtime.rlbin");
   if(!withBytes(runtimeData,ptr=>runtime._rl_mount_runtime(ptr,runtimeData.byteLength)))
@@ -162,6 +163,7 @@ requestAnimationFrame(animate);
           const tex=group.texture<0?-1:textureIds[group.texture];
           const light=group.light<0?-1:textureIds[group.light];
           if(!runtime._rl_draw(meshIds[obj.mesh],group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
+          runtime._rl_last_draw_map(obj.mapObject??-1);
           runtime._rl_last_draw_part(id<3&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1);
         }
       });
@@ -174,11 +176,21 @@ requestAnimationFrame(animate);
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   selectView('studio');window.redlinePreview={runtime,scene};
+  if(new URLSearchParams(location.search).get('race')==='1')startDrive();
   setInterval(()=>{
     if(view!=='drive')return;const state=driveState();if(!state)return;window.redlineDrive=state;
     $('speed').textContent=Math.round(state[3])+' km/h';$('rpm').textContent=Math.round(state[4]).toLocaleString()+' rpm';
     $('gear').textContent=state[5]===0?'N':state[5]===-1?'R':String(Math.round(state[5]));
     $('wheelContacts').textContent=Math.round(state[7])+' / 4';$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
+    const racePtr=runtime._rl_race_state()/4;
+    const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+12));window.redlineRace=race;
+    const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
+    $('lap').textContent=race[0]+' / '+race[1];$('raceTime').textContent=clock(race[6]);
+    $('lapTime').textContent=clock(race[7]);$('bestLap').textContent=race[9]?clock(race[9]):'—';
+    $('checkpoint').textContent=(race[3]+1)+' / '+race[11];$('solidCount').textContent=String(race[10]);
+    if(race[4])$('countdown').textContent='Finished';
+    $('raceResult').hidden=!race[4]&&!race[5];
+    $('raceResult').textContent=race[4]?(race[5]?'Finished · disqualified':'Race finished · '+clock(race[6]))+' · R to race again': 'Protected object hit · disqualified';
     const fault=runtime.UTF8ToString(runtime._rl_drive_fault());if(fault&&!driveFaultReported){driveFaultReported=true;fail(new Error(fault));}
   },100);
   let last=runtime._rl_frames(),stamp=performance.now();

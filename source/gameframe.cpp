@@ -183,6 +183,7 @@ void MotionFrame()
 
 //checks whether there is time to draw a graphics frame
 //and calculates frame rate
+#ifndef REDLINE_VEHICLE_LAB
 int CheckFrameTime()
 {
 	int optFrameCount;
@@ -274,6 +275,8 @@ void UnPauseGame()
 	}
 }
 
+#endif // original wall-clock/render pacing is replaced by FixedStepClock
+
 void ResetRocks()
 {
 	int id=0;
@@ -313,8 +316,13 @@ void ResetRocks()
 void CheckPointPass(tGameEntity *entity)
 {
 	tCarPhysics *phys=(tCarPhysics*)entity->physics;
-	if(phys->lap==-1)
-		return;
+#ifdef REDLINE_PORTABLE
+	// Wrong-way loops can make lap less than -1; never index passTimes with it.
+	if(phys->lap<0||phys->lap>=kMaxLaps+2||phys->checkPoint<0||phys->checkPoint>=kNumCheckPoints
+		||phys->lapCount<0||phys->lapCount>kMaxLaps)return;
+#else
+	if(phys->lap==-1)return;
+#endif
 	if(gGameInfo->numLaps!=-1)
 	{
 		if(!gCheckPoints[phys->checkPoint].passTimes[phys->lap].setBy)
@@ -419,6 +427,7 @@ void CheckPointPass(tGameEntity *entity)
 			if(!phys->finishTime)
 				phys->finishTime=phys->lapTimes[gGameInfo->numLaps];	
 			
+#ifndef REDLINE_VEHICLE_LAB
 			if(gGameInfo->network)
 				if(gGameInfo->playerID==0)
 					for(int i=0;i<gGameInfo->numPlayers;i++)
@@ -432,6 +441,8 @@ void CheckPointPass(tGameEntity *entity)
 							NetworkSendPacket(kMessageTypeFinishTime,&m,sizeof(tFinishTimeMessage),kMessagePriorityHigh,kMessageSendToAllButSelf);
 						}
 						
+#endif // solo session does not emit network finish messages
+
 			if(!gRaceFinished)
 			{
 				gRaceFinished=true;
@@ -527,6 +538,7 @@ void LapCheck()
 }
 
 
+#ifndef REDLINE_VEHICLE_LAB
 #define kMinSteerResistance 0.3
 #define kNormalSteerAlignment 0.65
 
@@ -844,3 +856,4 @@ int GameReplayFrame()
 		gFrameCount++;
 	return hasRendered;
 }
+#endif // legacy camera/render/network frame loop excluded from solo runtime

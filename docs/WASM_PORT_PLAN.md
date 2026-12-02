@@ -195,6 +195,8 @@ Start with wasm32 and memory growth enabled, but measure actual peaks before cho
 
 ### M3 — First playable offline race
 
+**Current slice (milestone report 05):** original 75 Hz vehicle/scenery motion, map entities, ordered checkpoints and lap/finish/reset flow are running in the solo City build. Native/wasm fixed-input, real-box impact and controlled lap-rule fixtures pass. A full physically driven lap and longer soak remain acceptance work; this gate is not yet declared complete.
+
 - Split simulation tick/render scheduling; preserve 75 Hz and tick order.
 - Enable steering/throttle/brake/gears, road contact, camera, checkpoints, race start/end and restart. Add AI only after a stable solo drive.
 - Keep audio, network and optional effects disabled initially with explicit supported behavior.
@@ -233,4 +235,4 @@ Preserve useful gameplay message concepts, but version and bounds-check a new ex
 - **Browser tests:** loading/progress/failure, responsive input, 60/120/144 Hz displays, tab suspension, no stuck keys, repeated race/menu transitions, persistence after reload, storage denial, gamepad disconnection and audio resume.
 - **Reference evidence:** if the original Mac game can still run, record a stock lap and capture menus, car selection, shadows, rain/night/fog, audio loops and replay behavior. That gives a stronger parity target than code inspection alone.
 
-**Immediate next action:** finish M0 before broad mechanical source edits. With the sibling `packer` folder now available outside Git, review and adapt the decoder, identify a complete stock car/track dependency set, and prove that its assets decode correctly. Then land small, testable platform and rendering changes rather than one giant port.
+**Immediate next action:** validate a full physical solo lap and longer restart/impact sessions, then restore original AI/opponent controls and car-to-car tests. Keep online/SDK integrations disabled and retain the deferred whole-renderer alpha/depth work. Asset decoding, parser/road compilation and the initial vehicle/scenery/lap slice have landed; see `PORT_STATUS.md` for measured coverage and remaining gates.

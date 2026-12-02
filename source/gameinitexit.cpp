@@ -2,7 +2,9 @@
 //initialize a new game and dispose all the game structures after the game has ended
 
 
+#ifndef REDLINE_PORTABLE
 #include <OpenGL/gl.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include "gametime.h"
@@ -31,7 +33,9 @@
 #include "particles.h"
 #include "interfaceutil.h"
 #include "tracker.h"
+#ifndef REDLINE_VEHICLE_LAB
 #include "screen.h"
+#endif
 #include "textures.h"
 #include "gamesystem.h"
 #include "interface.h"
@@ -195,6 +199,7 @@ void ProcessMapInfo()
 		if(gMapInfo->mapEnv[i].envFlags&gEnvironment->envFlags)
 			gMapEnv=gMapInfo->mapEnv+i;
 		
+#ifndef REDLINE_VEHICLE_LAB
 	if(gMapEnv)	
 		if(gMapEnv->fogBegin)
 		{
@@ -205,6 +210,7 @@ void ProcessMapInfo()
 			glFogf(GL_FOG_START,gMapEnv->fogBegin);	
 			glFogf(GL_FOG_END,gMapEnv->fogEnd);	
 		}
+#endif // diagnostic renderer does not use legacy fog state
 	//calculate road checkpoints
 	if(gMapInfo->loop)
 		RoadInitCheckPoints(gMapInfo->startPos);
@@ -216,6 +222,7 @@ void ProcessMapInfo()
 	RoadInitCornerSigns();
 }
 
+#ifndef REDLINE_VEHICLE_LAB
 void CalcCamera();
 
 void InitCars()
@@ -770,3 +777,4 @@ int RunGame(tGameInfo *gInfo)
 	StartBackgroundReplay();			
 	return place;
 }
+#endif // portable solo session uses nonblocking startup/teardown

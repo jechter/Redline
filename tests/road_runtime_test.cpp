@@ -46,6 +46,9 @@ int main(int argc,char** argv){
     for(float slope:{0.f,.2f}){
         auto bytes=fixture(slope);PortableMountAssets(bytes.data(),bytes.size());
         PortableOpenRoadWorld("test.mapinfo","test.env");assert(PortableRoadSegmentCount()==11);
+        RoadInitCheckPoints(Vector(0,15*slope,15));
+        for(int i=0;i<kNumCheckPoints;i++)near(gCheckPoints[i].index,std::fmod(1.5f+float(i)*9/kNumCheckPoints,9.f));
+        assert(gCheckPoints[0].index!=gCheckPoints[1].index); // 9 spans / 64 gates must not truncate to zero.
         auto* selected=gMapInfo;rejects([]{PortableOpenRoadWorld("missing.mapinfo","test.env");});assert(gMapInfo==selected);
         auto* raw=static_cast<uint8_t*>(FileGetDataPtr(gMapInfo->road));Bytes before(raw,raw+FileGetSize(gMapInfo->road));
         auto* compiled=gFileTable[gMapInfo->road].parsedData;CompileRoadPoints(gMapInfo->road);assert(gFileTable[gMapInfo->road].parsedData==compiled);

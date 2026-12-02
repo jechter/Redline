@@ -1,6 +1,6 @@
-# Port status — solo driving prototype
+# Port status — early solo race
 
-Current: the three stock preview cars are drivable with original vehicle/road physics. See **Milestone 04** below for scope and tests. Earlier sections retain the reports for their respective implementation milestones.
+Current: the three stock preview cars have original vehicle/scenery physics and solo checkpoint/lap timing. See **Milestone 05** below for scope and tests. Earlier sections retain the reports for their respective implementation milestones.
 
 ## Working now
 
@@ -158,3 +158,38 @@ build/sanitized/vehicle_runtime_test build/web/assets/runtime.rlbin
 ### Still incomplete / next
 
 This is the first playable driving slice, **not a complete race**. Next: instantiate map solid entities and test scenery collisions; bring up checkpoints/lap timing, restart/finish flow and race rules; then AI, replay/UI/audio and remaining presentation features. Vehicle coverage is currently limited to the three displayed four-wheel, non-flying stock cars in simulation mode. Weather variants, alternate modes/add-ons, complete laps, scene-prop impacts, arbitrary plugins and long browser soak tests need broader validation. The original outside-road fallback, recovery behavior and other legacy edge cases remain candidates for targeted tests. Alpha/depth rendering and the reported tire-sidewall artifact remain deferred as requested. SDK reference files remain outside Git.
+
+
+## Milestone 05 — map entities, scenery collision and solo lap timing
+
+Click **Start solo race**, then choose one or three laps. Original solid map objects now participate in collisions and movable props follow their simulated poses in the renderer. The HUD shows the next checkpoint, current/best lap and race time; crossing the final finish line freezes the session and R starts a fresh race. This is still a limited solo slice, not the original full game interface.
+
+### Original code and lifecycle
+
+- `gameinitexit.cpp::ProcessMapInfo()` now creates the map entities through the original `EntityNew()`: environment masks, `.mdl` versus `.ent` handling, definitions, positions/Euler transforms, protected-object flags, movable sleep state, checkpoint geometry and corner signs. The entire allocation graph is owned by the session and released on restart/unmount/failure.
+- `gameframe.cpp::MotionFrame()`, `PhysicsFrame()` and `SolidPhysicsEntity()` now dispatch the original car/solid motion, activity/sleep tests, gravity, damping and path-following code. Simulation order is **motion → collision → lap check → user controls → physics → frame increment**, still at 75 Hz. Camera/render/network/effects parts of `GameFrame()` remain excluded.
+- The original car/solid box collision and impulse routines now execute against instantiated scenery, including fixed-body response, movable mass/inertia, ground contact and `untouchable` disqualification. **Model-only scenery remains non-solid**, matching the original loader; visible buildings are not automatically new colliders.
+- Stable original-map indexes connect generated scene draws to runtime entities, including filtered null slots. Renderer transforms follow the actual entity pose; vehicle/wheel transforms and the deferred tire alpha/depth issue are unchanged. Manifest version 2 requires regenerated map-index metadata rather than silently accepting an old visual-only bundle. Random per-entity texture/color selection is not yet reflected by the preview renderer.
+- `LapCheck()`/`CheckPointPass()` provide the original ordered checkpoint progression, lap counters, lap frame stamps and finish frame. The wrapper supplies nonblocking start/pause/reset/frozen-results states. Race elapsed time excludes the five-second countdown; per-lap time starts when the car crosses the start line, so the first grid-to-line interval appears in total race time but not the individual lap time.
+- `gameinitexit.cpp` and `gameframe.cpp` now supply their original globals. The temporary `road_world.cpp` was removed, not linked alongside duplicate definitions. Configuration/render globals remain small seams. Online record registration, ghost logging, SDK audio/FFB and effects remain explicitly disabled.
+
+### Small correctness changes
+
+- Loop checkpoint spacing now uses floating-point division instead of truncating the road span to an integer step (which made all 64 checkpoints coincide on a path with fewer than 64 spans). The legacy span and start/finish locations are retained; vehicle force/handling equations are untouched.
+- Checkpoint timestamp writes reject negative/out-of-range lap indexes and invalid checkpoint/lap-count indexes. In particular, driving backwards through multiple loops can produce `lap < -1`, which the original `lap == -1` guard did not protect.
+- Reset clears checkpoint entity references, lap/result flags, seed/entity IDs, and all session allocations. Invalid lap counts fail cleanly without a live/dangling entity list.
+
+### Verification
+
+- Native CTest **8/8 passed**, plus full stock parser, road, three-car physics and new scene/session integration runs.
+- Stock City object visibility and initial transforms are checked against the parsed map. Real fixed and movable stock collision boxes are placed in the car's path, then exercised through the original **CollisionFrame entity-list dispatch**, not replacement collision geometry. Tests assert fixed impact response/rollback, movable motion, finite poses, protected-object disqualification and clean reset.
+- Controlled road-position fixtures exercise ordered checkpoints, shortcut/wrong-way rejection, lap/finish frame stamps, one-lap result freezing and restart. These are **lap-rule unit/integration tests, not an automatically driven full physical lap**. Short analytic roads also verify fractional checkpoint spacing.
+- Node/wasm runs the same suites. Fixed/movable impact traces and one-lap timing currently match native with **zero observed field difference** in the sampled fixtures. Existing 246 road samples and 45 three-car trajectory snapshots still pass; observed vehicle position difference remains **0.000122 m**. This does not establish crash/long-race lockstep or original Mac executable parity.
+- Clang 19 ASan/UBSan with leak checking passes CTest and the full stock vehicle/scene-session runs.
+- Chromium smoke exercises real-keyboard acceleration, checkpoint/clock progress, solid-object counts, one/three-lap selection/reset, three-car changes, pause/focus loss, GL errors and responsive layout, alongside previous inspector/error checks. Browser finish presentation is wired to the native-tested result state; a full human-driven browser lap and longer soak remain acceptance work.
+
+Reproduce using `./scripts/build_web.sh`, `./scripts/test_runtime_wasm.sh` and `NODE_PATH=/usr/local/lib/node_modules node tests/browser_smoke.cjs`. Sanitizer integration command: `build/sanitized/scene_session_test build/web/assets/runtime.rlbin`.
+
+### Next
+
+Complete full-lap/longer-session acceptance, then bring up the original AI/opponent control path and car-to-car fixtures. Map/car/environment selection, weather/modes, persistence, original menus, audio, replay and full rendering fidelity remain unported. Do not treat the current solo finish panel as completion of the full M3/M4 roadmap gates.

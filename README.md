@@ -1,6 +1,6 @@
 # Redline — WebAssembly port
 
-Original Redline sources, with a work-in-progress browser port. **The current build is a drivable, solo road-only prototype—not the complete restored game.** Three stock cars can drive on the City Short Circuit using the original tire, suspension, drivetrain, control and ground-collision code at 75 Hz. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
+Original Redline sources, with a work-in-progress browser port. **The current build is an early solo race—not the complete restored game.** Three stock cars can race on the City Short Circuit using the original tire, suspension, drivetrain, controls, road/scenery collision and checkpoint/lap routines at 75 Hz. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
 
 ## Build the browser preview
 
@@ -17,7 +17,7 @@ python3 -m pip install -r tools/asset/requirements.txt
 python3 -m http.server 8080 --directory build/web
 ```
 
-Open <http://localhost:8080>. Click **Drive prototype** to drive the selected car. Hold **W/↑** for gas, **S/↓** for brake/reverse, **A/D or ←/→** to steer, and **Space** for the handbrake. **R** resets; **P** pauses. The original **5-second starting delay** is retained, and gears are automatic. Touch buttons are also available.
+Open <http://localhost:8080>. Click **Start solo race** to drive the selected car. Choose one or three laps; the session displays lap/race times and freezes on finish. Changing race length restarts the session. Hold **W/↑** for gas, **S/↓** for brake/reverse, **A/D or ←/→** to steer, and **Space** for the handbrake. **R** resets; **P** pauses. The original **5-second starting delay** is retained, and gears are automatic. Touch buttons are also available.
 
 Car studio/city inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the city scene, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. The prototype loads ~42 MiB of generated scene data instead of the full 214 MB package. Asset generation is currently an offline build step; on-demand track bundles are still planned.
 
@@ -39,7 +39,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: new WebGL renderer and prototype driving/inspection UI.
-- Vehicle lab limitations: no AI/opponents, lap/race rules, scene-prop collisions, audio, replay or full rendering parity yet. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Solo-session limitations: no AI/opponents, audio, replay, persistent records or full rendering parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.

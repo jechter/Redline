@@ -666,7 +666,7 @@ void RoadInitCheckPoints(tVector3 startPos)
 {
 	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	float pos=RoadGetPosition(startPos,0,NULL);
-	float stepSize=((roadData->roadSize)-3)/kNumCheckPoints;
+	float stepSize=((roadData->roadSize)-3)/(float)kNumCheckPoints;
 	for(int i=0;i<kNumCheckPoints;i++)
 	{
 		gCheckPoints[i].index=pos;

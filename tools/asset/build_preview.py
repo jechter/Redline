@@ -202,8 +202,9 @@ def main():
             entity,_=definition(b.get(name)); name=text(entity['model'])
         if not name.endswith('.mdl'):
             b.warnings.append(f'unsupported scene object {name}');continue
-        objects.append(b.instance(name,vec(obj['obj.pos']),vec(obj['obj.dir']),variant=int(obj.get('obj.color','0'))))
-    result=dict(version=1,cars=cars,track=dict(name=text(fields['name']),objects=objects),
+        instance=b.instance(name,vec(obj['obj.pos']),vec(obj['obj.dir']),variant=int(obj.get('obj.color','0')))
+        instance['mapObject']=i;objects.append(instance)
+    result=dict(version=2,cars=cars,track=dict(name=text(fields['name']),objects=objects),
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)
     (args.output/'scene.json').write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')

@@ -19,7 +19,7 @@
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; };
-struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1; tMatrix4 model; tMatrix3 normal; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static std::vector<Draw> draws;
@@ -37,7 +37,7 @@ static redline::FixedStepClock driveClock;
 static bool driveRunning=false,drivePaused=false,driveFault=false;
 static int driveCar=0;
 static double lastDriveTime=0;
-static float driveResult[14]={};
+static float driveResult[14]={},raceResult[12]={};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -100,6 +100,12 @@ static void render() {
                     for(int row=0;row<3;row++){float length=(orientation[row][0]*orientation[row][0]+orientation[row][1]*orientation[row][1]+orientation[row][2]*orientation[row][2]);for(int col=0;col<3;col++)normals[row][col]=orientation[row][col]/length;}
                 }else{MatrixMult(model,vehicle->dir,model);MatrixTranslateVector(model,vehicle->pos);MatrixMult(normals,vehicle->dir,normals);}
             }
+            if(activeScene==101&&d.scene==100&&d.mapObject>=0){
+                if(auto* obj=PortableMapEntity(d.mapObject)){
+                    MatrixIdentity(model);MatrixMult(model,obj->dir,model);MatrixTranslateVector(model,obj->pos);
+                    MatrixCopy(obj->dir,normals);
+                }
+            }
             glUniformMatrix4fv(modelLoc,1,GL_FALSE,&model[0][0]);
             glUniformMatrix3fv(normalLoc,1,GL_FALSE,&normals[0][0]);glUniform1i(flagsLoc,d.flags);
             glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);
@@ -137,11 +143,11 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
-EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car){
+EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){
     const char* names[]={"500gt.car","mini.car","diablo.car"};
     if(car<0||car>2)return 0;
-    try{PortableStartVehicle(names[car]);driveCar=car;driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;}
-    catch(const std::exception& e){runtimeError=e.what();return 0;}
+    try{PortableStartVehicle(names[car],"city2.mapinfo",12345,laps);driveCar=car;driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;}
+    catch(const std::exception& e){driveRunning=false;runtimeError=e.what();return 0;}
 }
 EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){driveRunning=false;drivePaused=false;driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();}
 EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16)});}
@@ -153,6 +159,12 @@ EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
     float v[]={e->pos.x,e->pos.y,e->pos.z,(~e->velo)*3.6f,p->rpm,float(p->gear),float(gFrameCount),float(contact),p->brake,p->throttle,p->steering,float(drivePaused),std::max(0.f,float(kStartGameDelaySeconds)-float(gFrameCount)/float(kFPS)),float(driveClock.droppedSeconds())};
     std::copy(v,v+14,driveResult);return driveResult;
 }
+EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
+    if(!PortableVehicle())return nullptr;auto r=PortableVehicleRace();
+    float v[]={float(r.lap),float(r.target),float(r.completed),float(r.checkPoint),float(r.finished),float(r.disqualified),r.elapsed,r.current,r.last,r.best,float(PortableSolidCount()),float(kNumCheckPoints)};
+    std::copy(v,v+12,raceResult);return raceResult;
+}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}
 EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
     try{PortableOpenRoadWorld("city2.mapinfo","daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
