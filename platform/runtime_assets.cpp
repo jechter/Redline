@@ -1,4 +1,5 @@
 #include "runtime_assets.h"
+#include "road_runtime.h"
 #include "memory.h"
 #include "fileio.h"
 #include "carphysics.h"
@@ -53,6 +54,7 @@ Asset& asset(int ref){require(ref>=0&&ref<gFileTableSize,"Invalid asset referenc
 }
 
 void PortableUnmountAssets(){
+    PortableResetRoadRuntime();
     parsed.clear();parsedTypes.clear();
     if(gFileTable){for(int i=0;i<gFileTableSize;i++)redline::freeBlock(gFileTable[i].data);std::free(gFileTable);}
     gFileTable=nullptr;gFileTableSize=0;gFileTableExtendedSize=0;assets.clear();ignoredStrings=0;

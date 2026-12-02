@@ -97,6 +97,7 @@ typedef struct{
 } tConvertedRoad;
 
 void CompileRoadPoints(int id);
+int RoadGetRoadSegment(tVector3 pos,int lastSegment);
 void RoadRender(tVector3 *clipPlanes);
 float RoadGetYValue(tVector3 point,int *lastRoadIndex,tVector3 *groundNormal,int *surfaceType,float *bumpOut);
 void RoadCenterCar(tGameEntity *carEntity);

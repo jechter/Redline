@@ -82,3 +82,32 @@ A full stock sweep reports **67 malformed quoted-string fields** ignored for com
 ### Deferred tire/transparency issue (author feedback)
 
 Tire sidewalls can appear with inside surfaces ahead of outside surfaces. No wheel rotation/transform change has been made: this may be the preview's coarse transparent-group ordering/depth-write behavior, not an orientation error. Address it for the whole-game renderer later. Prefer alpha-tested/cutout rendering with solid visible pixels writing depth, rather than porting the old manual sort of every transparent polygon. Genuine translucent glass/particles still need an appropriate blended/depth-managed pass. Acceptance scenes must include both sides of the wheels, overlapping vehicles, glass, fences and foliage. See the rendering migration section of `WASM_PORT_PLAN.md`.
+
+## Milestone 03 — original road compilation and contact
+
+`source/roads.cpp` now builds into the portable runtime with its historical GL drawing function excluded. The original cross-section compiler, signed-clearance/ground-normal queries, road position/length/direction, racing-line interpolation and AI speed calculations are retained. The browser's **City circuit → Focus contact pin** panel exercises those routines directly; drag its along-track slider to inspect contact height, normal and surface. The green pin marks a real query result, not a sampled graphics mesh or guessed flat floor. This is still not simulated driving.
+
+### Portability and lifecycle work
+
+- Big-endian road records are decoded field-by-field into aligned host-native working copies. The original package/raw cache bytes remain unchanged; compiling a road twice cannot endian-swap it twice. Positive-infinity racing-line sentinels are preserved until the original compiler resolves them.
+- Converted geometry and decoded road copies have separate allocation groups, cleaned before definition/raw caches on unmount. Geometry is keyed by road reference **and immutable road-type definition identity**: maps sharing a path but using different cross sections are recompiled correctly. Current surface-table bounds are checked even on geometry cache hits.
+- Counts, zero-length segments, type indexes, drivable cross-section ranges, surface indexes and allocation budgets are validated before the old compiler runs. Segment search bounds its cross-section scans and normalizes invalid cached segment indexes rather than overflowing or reading past the extra border vertices.
+- Converted records are zero-initialized, and the terminal allocation record receives a defined length/state instead of allocator garbage. No tire/vehicle equations or 75 Hz timing constants have been changed.
+- `platform/road_world.cpp` supplies a small standalone diagnostic world's game globals. It must not be linked alongside the original `gameinitexit.cpp` when that module is ported; its globals will then replace this seam.
+
+**Important API detail:** despite its name, `RoadGetYValue()` returns signed clearance/penetration, not an absolute ground Y value. For an upward-facing ground hit, the diagnostic computes ground height as query Y minus clearance. The old routine also handles horizontal boundary response and has an outside-region fallback; the probe explicitly requires an in-region, upward-facing hit rather than presenting that fallback as a real floor.
+
+### Verification
+
+- Native CTest **6/6 passed**, including flat-road and analytic sloped-road fixtures, position/length/normal checks, source-byte preservation, repeat compilation, invalid input and cleanup.
+- A shared-path fixture switches narrow → wide → narrow cross sections and verifies that contact changes/rebuilds, rather than reusing the wrong geometry.
+- All **7** resident `.road` files decode natively. All **19** stock map definitions compile their referenced paths and produce finite interior-centerline contacts; these maps use six distinct paths (the unreferenced `new.road` has no stock map selection here).
+- Stock contact tests also include **3,800** deterministic near-road queries with invalid cached-index cases. Native tests pass under Clang 19 ASan/UBSan with leak checking.
+- The full fixture/stock suites run as wasm under Node. **246 native/wasm samples** of clearance, normal, racing line and AI speed match within the test tolerances (`abs=0.001`, `rel=0.0001`); observed maximum absolute difference was **0.0000248**. This compares the two new builds, not a captured original Mac executable, and does not establish bitwise determinism.
+- Browser smoke checks exercise the contact slider/pin, finite contact outputs and invalid-probe handling, alongside prior parser/render tests.
+
+Reproduce with `./scripts/build_web.sh`, then `./scripts/test_runtime_wasm.sh` (now runs both runtime-definition and road suites plus `tests/compare_road_traces.py`). The stock integration sweep currently selects `daylight.env`; full weather/surface-mode coverage and original Mac reference captures remain to be added.
+
+### Next
+
+Port the original tire/car-force/contact integration, with explicit disabled presentation/network/FFB hooks and deterministic inputs. Audit other modules' raw-road reads so they use the native working-copy seam rather than interpreting big-endian cache bytes as native structs. Then separate simulation ticks from rendering and run them at the unchanged **75 Hz**. Checkpoints, respawn/AI edge behavior and a complete race lifecycle still need gameplay-level tests. The deferred tire/transparency issue remains unchanged.

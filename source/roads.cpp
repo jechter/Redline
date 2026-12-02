@@ -1,8 +1,10 @@
 //roads.cpp
 //draws the road and detects collisions agains the road.
 
+#ifndef REDLINE_PORTABLE
 #include <OpenGL/gl.h>
 #include <OpenGL/glext.h>
+#endif
 #include <math.h>
 #include "entities.h"
 #include "config.h"
@@ -21,6 +23,12 @@
 
 #include <stdio.h>
 #include "error.h"
+#ifdef REDLINE_PORTABLE
+#include "../platform/road_runtime.h"
+static tRoadData* RoadReadData(int id){return PortableRoadData(id);}
+#else
+static tRoadData* RoadReadData(int id){return (tRoadData*)FileGetDataPtr(id);}
+#endif
 #define kExtraLength 80
 
 tRoadTypeList *gRoadTypes;
@@ -47,7 +55,7 @@ tVector2 GetFlatTrack(tConvertedRoad *convRoad,int i,int roadSize)
 
 void CalcSpeedInfo(int ref)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(ref);
+	tRoadData *roadData=RoadReadData(ref);
 	tRoadSeg *road=roadData->road;
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[ref].parsedData;
 	
@@ -208,6 +216,7 @@ float InterpolateTrack(float l1, float l2, float l, float track1, float track2)
 
 void ConvertRoadEndianess(tRoadData *roadData)
 {
+#ifndef REDLINE_PORTABLE
 	tRoadSeg *road=roadData->road;
 	S32Swap(roadData->roadSize);
 	
@@ -224,17 +233,22 @@ void ConvertRoadEndianess(tRoadData *roadData)
 		F32Swap(road[i].typeSeg);
 		F32Swap(road[i].speedModifier);
 	}
+#endif // portable decoder already returns host-endian data
 }
 
 
+#ifdef REDLINE_PORTABLE
+void CompileRoadPointsBody(int id)
+#else
 void CompileRoadPoints(int id)
+#endif
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(id);
+	tRoadData *roadData=RoadReadData(id);
 	tRoadSeg *road=roadData->road;
 	
 	ConvertRoadEndianess(roadData);
 	
-	tConvertedRoad *convRoad=(tConvertedRoad*)MemoryAllocateBlock(((roadData->roadSize)-1)*sizeof(tConvertedRoadSeg)+sizeof(tConvertedRoad));
+	tConvertedRoad *convRoad=(tConvertedRoad*)MemoryAllocateZeroedBlock(((roadData->roadSize)-1)*sizeof(tConvertedRoadSeg)+sizeof(tConvertedRoad));
 	
 	int vertexCount=0;
 	for(int i=0;i<(roadData->roadSize)-1;i++)
@@ -392,16 +406,23 @@ void CompileRoadPoints(int id)
 		curJunction2=nextJunction2;	
 		junction1=junction2;	
 	}
-	gFileTable[id].parsedData=convRoad;
+#ifdef REDLINE_PORTABLE
+    // The historical flexible allocation has room for this terminal record.
+    // Initialize it instead of exposing allocator garbage at the final span.
+    convRoad->road[roadData->roadSize-1]=convRoad->road[roadData->roadSize-2];
+    convRoad->road[roadData->roadSize-1].length=totalLength;
+#endif
+    gFileTable[id].parsedData=convRoad;
 	gFileTable[id].parsed=true;
 	CalcSpeedInfo(id);
 }
 
 
+#ifndef REDLINE_PORTABLE
 //Renders the Road
 void RoadRender(tVector3 *clipPlanes)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	if(!gFileTable[gMapInfo->road].parsed)
 		CompileRoadPoints(gMapInfo->road);
@@ -540,6 +561,7 @@ void RoadRender(tVector3 *clipPlanes)
 	glPopAttrib();
 }
 
+#endif // historical GL rendering is not part of the portable contact target
 
 tVector2 OrtoVec(tVector2 v)
 {
@@ -553,7 +575,7 @@ float GetPlaneHeight(tVector3 pos,tVector3 planeNormal,tVector3 planePoint)
 
 int RoadGetRoadSegment(tVector3 pos,int lastSegment)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	if(!gFileTable[gMapInfo->road].parsed)
 		CompileRoadPoints(gMapInfo->road);
@@ -562,6 +584,7 @@ int RoadGetRoadSegment(tVector3 pos,int lastSegment)
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
 	
 	tVector2 flatPos=Vector(pos.x,pos.z);
+	if(lastSegment<0||lastSegment>=roadData->roadSize-2)lastSegment=0;
 
 	int max=(gRoadRestrictedBorders&&lastSegment)?15:(roadData->roadSize)*2;
 	
@@ -587,12 +610,14 @@ int RoadGetRoadSegment(tVector3 pos,int lastSegment)
 				right1=Vector(convRoad->road[i].vertices[startTopVertices].v1.x,	convRoad->road[i].vertices[startTopVertices].v1.z	);
 				right2=Vector(convRoad->road[i].vertices[startTopVertices].v2.x,	convRoad->road[i].vertices[startTopVertices].v2.z	);
 				startTopVertices++;
-			}while((right2-right1)*rDir<0);
+			}while(startTopVertices<=numVertices&&(right2-right1)*rDir<0);
+			if((right2-right1)*rDir<0)continue;
 			do{
 				left1=	Vector(convRoad->road[i].vertices[endTopVertices-1].v1.x,	convRoad->road[i].vertices[endTopVertices-1].v1.z	);
 				left2=	Vector(convRoad->road[i].vertices[endTopVertices-1].v2.x,	convRoad->road[i].vertices[endTopVertices-1].v2.z	);
 				endTopVertices--;
-			}while((left2-left1)*rDir<0);
+			}while(endTopVertices>0&&(left2-left1)*rDir<0);
+			if((left2-left1)*rDir<0)continue;
 			if((right1-flatPos)	*!OrtoVec(left1-right1)<=0.5)
 			if((left2-flatPos)	*OrtoVec(right2-left2)<=0)
 			if((right1-flatPos)	*!OrtoVec(right1-right2)<=0.5)
@@ -608,7 +633,7 @@ float RoadGetPosition(tVector3 pos,int lastSegment,float *track)
 	int i=RoadGetRoadSegment(pos,lastSegment);
 	if(i==-1)return 0;
 
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
 	
@@ -628,7 +653,7 @@ float RoadGetLength(tVector3 pos,int lastSegment)
 {
 	float f=RoadGetPosition(pos,lastSegment,NULL);
 	int i=floor(f);
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
 	if(i<0)i=0;
 	if(i<roadData->roadSize-1)
@@ -639,7 +664,7 @@ float RoadGetLength(tVector3 pos,int lastSegment)
 
 void RoadInitCheckPoints(tVector3 startPos)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	float pos=RoadGetPosition(startPos,0,NULL);
 	float stepSize=((roadData->roadSize)-3)/kNumCheckPoints;
 	for(int i=0;i<kNumCheckPoints;i++)
@@ -653,7 +678,7 @@ void RoadInitCheckPoints(tVector3 startPos)
 
 		for(int j=0;j<kMaxLaps+1;j++)
 		{
-			gCheckPoints[i].passTimes[j].setBy=nil;
+			gCheckPoints[i].passTimes[j].setBy=NULL;
 			gCheckPoints[i].passTimes[j].hit=false;
 		}
 	}
@@ -661,7 +686,7 @@ void RoadInitCheckPoints(tVector3 startPos)
 
 void RoadInitCheckPoints(tVector3 startPos,tVector3 endPos)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	float pos1=RoadGetPosition(startPos,0,NULL);
 	float pos2=RoadGetPosition(endPos,0,NULL);
 /*	if(gGameInfo->reverse)
@@ -679,7 +704,7 @@ void RoadInitCheckPoints(tVector3 startPos,tVector3 endPos)
 		pos+=stepSize;
 		for(int j=0;j<kMaxLaps+1;j++)
 		{
-			gCheckPoints[i].passTimes[j].setBy=nil;
+			gCheckPoints[i].passTimes[j].setBy=NULL;
 			gCheckPoints[i].passTimes[j].hit=false;
 		}
 	}
@@ -687,7 +712,7 @@ void RoadInitCheckPoints(tVector3 startPos,tVector3 endPos)
 
 float RoadPosFromLength(int initPos,float length)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
 
 	float l=convRoad->road[initPos].length+length;
@@ -711,7 +736,7 @@ float RoadPosFromLength(int initPos,float length)
 #define kCornerSignDistance 120
 void RoadInitCornerSigns()
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	if(!gFileTable[gMapInfo->road].parsed)
 		CompileRoadPoints(gMapInfo->road);
 	if(!gFileTable[gMapInfo->road].parsed)
@@ -760,7 +785,7 @@ void RoadInitCornerSigns()
 
 tVector3 RoadGetDir(int segment)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	
 	tVector3 point1=road[segment].pos;
@@ -770,7 +795,7 @@ tVector3 RoadGetDir(int segment)
 
 void RoadCenterCar(tGameEntity *carEntity)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
 
@@ -835,7 +860,7 @@ tVector3 RoadGetNextWaypoint(tVector3 pos,int *lastRoadIndex,float *overtaking,f
 	*lastRoadIndex=RoadGetRoadSegment(pos,*lastRoadIndex);
 	float l=RoadGetLength(pos,*lastRoadIndex)+(gGameInfo->reverse?-aheadDistance:aheadDistance);
 	int i=*lastRoadIndex;
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
 	
 	if(l<0)
@@ -888,7 +913,7 @@ float InterpolateSplineAt(float y0,float y1,float d0,float d1,float x)
 
 float RoadGetYValue(tVector3 point,int *lastRoadIndex,tVector3 *groundNormal,int *surfaceType,float *bumpOut)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	if(!gFileTable[gMapInfo->road].parsed)
 		CompileRoadPoints(gMapInfo->road);
@@ -1094,7 +1119,7 @@ float RoadGetYValue(tVector3 point,int *lastRoadIndex,tVector3 *groundNormal,int
 
 void RoadGetWayPointData(int startRoadSeg,float dist,float *minTrack,float *maxTrack,float *minSpeed)
 {
-	tRoadData *roadData=(tRoadData*)FileGetDataPtr(gMapInfo->road);
+	tRoadData *roadData=RoadReadData(gMapInfo->road);
 	tRoadSeg *road=roadData->road;
 	if(!gFileTable[gMapInfo->road].parsed)
 		CompileRoadPoints(gMapInfo->road);

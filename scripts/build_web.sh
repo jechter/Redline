@@ -12,6 +12,7 @@ python3 tools/asset/audit_dependencies.py data.redplug --decoder "$LIB" --output
 python3 tools/asset/build_preview.py data.redplug --decoder "$LIB" --output build/web/assets
 python3 tools/asset/build_runtime.py data.redplug --decoder "$LIB" --output build/web/assets/runtime.rlbin
 build/native/runtime_assets_test build/web/assets/runtime.rlbin
+build/native/road_runtime_test build/web/assets/runtime.rlbin
 emcmake cmake -S . -B build/web -DCMAKE_BUILD_TYPE=Release
 cmake --build build/web --parallel
 printf '\nBuilt preview. Serve build/web over HTTP (not file://).\n'

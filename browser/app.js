@@ -45,15 +45,29 @@ function selectView(next) {
   view=next; $('studio').setAttribute('aria-pressed',String(view==='studio'));
   $('city').setAttribute('aria-pressed',String(view==='city'));
   $('car').disabled=view==='city';
+  $('contact').hidden=view!=='city';
   $('title').textContent=view==='city'?scene.track.name:scene.cars[car].name;
   $('sceneLabel').textContent=view==='city'?'Original track geometry':'Original vehicle geometry';
   $('mass').textContent=Math.round(runtime._rl_car_value(car,0)).toLocaleString()+' kg';
   $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
+  if(view==='city')updateProbe(false);
 }
 $('studio').onclick=()=>selectView('studio');$('city').onclick=()=>selectView('city');
 $('car').onchange=()=>{car=Number($('car').value);selectView('studio');};
 $('reset').onclick=reset;$('rotate').onclick=()=>{auto=!auto;$('rotate').setAttribute('aria-pressed',String(auto));};
+function updateProbe(focus) {
+  const sample=Number($('probe').value),ptr=runtime._rl_road_probe(sample);
+  if(!ptr)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+  const result=Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+10));
+  $('probeIndex').textContent=sample.toFixed(1);
+  $('ground').textContent=result[1].toFixed(2)+' m';$('surface').textContent=String(Math.round(result[8]));
+  $('normal').textContent=result.slice(3,6).map(x=>x.toFixed(2)).join(', ');
+  if(focus){target=result.slice(0,3);distance=32;yaw=.8;pitch=.45;camera();}
+  window.redlineProbe=result;
+}
+$('probe').oninput=()=>{try{updateProbe(true);}catch(error){fail(error);}};
+$('focusProbe').onclick=()=>{try{updateProbe(true);}catch(error){fail(error);}};
 const pointers = new Map(); let lastPinch=0;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);};
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);lastPinch=0;};
@@ -85,6 +99,9 @@ requestAnimationFrame(animate);
   const runtimeData=await fetchFile("assets/runtime.rlbin");
   if(!withBytes(runtimeData,ptr=>runtime._rl_mount_runtime(ptr,runtimeData.byteLength)))
     throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+  const roadSpans=runtime._rl_open_road_world();
+  if(roadSpans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+  $('probe').max=String(roadSpans-1.5);
   $("definitions").textContent=runtime._rl_definition_count();$("indexed").textContent=runtime._rl_asset_count().toLocaleString();
   const textureIds=[];
   const textureData=await parallel(scene.textures,t=>fetchFile('assets/'+t.file));

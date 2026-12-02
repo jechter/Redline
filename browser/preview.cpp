@@ -9,9 +9,11 @@
 #include <vector>
 #include "vectors.h"
 #include "runtime_assets.h"
+#include "road_runtime.h"
 #include "fileio.h"
 #include "carphysics.h"
 #include <string>
+#include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; };
 struct Draw { int mesh, first, count, texture, light, flags, scene; tMatrix4 model; tMatrix3 normal; };
@@ -26,6 +28,8 @@ static tVector3 target={0,0.65f,0};
 static unsigned frames=0;
 static std::string runtimeError;
 static unsigned runtimeDefinitions=0;
+static size_t probeDraw=SIZE_MAX;
+static float probeResult[10]={};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -52,7 +56,7 @@ static void render() {
     float view[16],projection[16];lookAt(view,eye,target);perspective(projection,float(width)/height);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
     glUniform1f(fogLoc,activeScene==0?0.f:.0006f);
-    // Opaque before alpha. Original per-triangle transparency sorting is later.
+    // Opaque before coarse preview blending. Cutout/depth classification is deferred.
     for(int pass=0;pass<2;++pass) {
         if(pass) {glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}
         else {glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
@@ -74,6 +78,8 @@ static void render() {
     glDepthMask(GL_TRUE);++frames;
 }
 extern "C" {
+int rl_mesh(const float* vertices,int count);
+int rl_draw(int mesh,int first,int count,int tex,int light,int flags,int scene,const float* transform);
 EMSCRIPTEN_KEEPALIVE int rl_mount_runtime(const uint8_t* bytes,size_t size) {
     try {
         PortableMountAssets(bytes,size);
@@ -93,6 +99,31 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
         auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(names[car]),kParserTypeCarDesc,sizeof(tCarDefinition)));
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
+}
+EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
+    try{PortableOpenRoadWorld("city2.mapinfo","daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
+    catch(const std::exception& e){runtimeError=e.what();return -1;}
+}
+EMSCRIPTEN_KEEPALIVE const float* rl_road_probe(float sample){
+    try{
+        if(!gMapInfo)throw std::runtime_error("Road world not loaded");
+        auto* data=PortableRoadData(gMapInfo->road);
+        if(!std::isfinite(sample)||sample<0||sample>=data->roadSize-2)throw std::runtime_error("Invalid road probe index");
+        int index=int(sample);float part=sample-index;
+        tVector3 point=data->road[index].pos+(data->road[index+1].pos-data->road[index].pos)*part+Vector(0,3,0);
+        int hit=RoadGetRoadSegment(point,index);
+        if(hit<0)throw std::runtime_error("Probe is outside the road contact region");
+        index=hit;
+        int surface=-1;float bump=0;tVector3 normal{};
+        float clearance=RoadGetYValue(point,&index,&normal,&surface,&bump);
+        if(!std::isfinite(clearance)||normal.y<.01f)throw std::runtime_error("Probe did not find an upward ground surface");
+        float values[]={point.x,point.y-clearance,point.z,normal.x,normal.y,normal.z,clearance,bump,float(surface),float(index)};
+        std::copy(values,values+10,probeResult);
+        if(probeDraw<draws.size()){
+            auto& d=draws[probeDraw];MatrixIdentity(d.model);MatrixTranslate(d.model,values[0],values[1],values[2]);d.scene=100;
+        }
+        runtimeError.clear();return probeResult;
+    }catch(const std::exception& e){runtimeError=e.what();return nullptr;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_init() {
     EmscriptenWebGLContextAttributes attr;emscripten_webgl_init_context_attributes(&attr);
@@ -116,6 +147,7 @@ void main(){vec4 c=texture(diffuseMap,texcoord);if((flags&16)!=0&&c.a<0.5)discar
 float light=(flags&2048)!=0?1.0:0.55+0.45*abs(dot(normalize(n),normalize(vec3(.4,.8,.5))));
 vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*light;
 
+if((flags&16777216)!=0)rgb=vec3(.1,.95,.7);
 float fog=1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,vec3(.46,.62,.72),fog);
 color=vec4(rgb,(flags&2)!=0?c.a:1.0);})";
     GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return 0;
@@ -131,6 +163,13 @@ color=vec4(rgb,(flags&2)!=0?c.a:1.0);})";
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
+    // A solid debug pin marks the position returned by the real contact query.
+    const tVector3 points[]={Vector(0,0,0),Vector(0,1.6f,0),Vector(.45f,.8f,0),Vector(0,.8f,.45f),Vector(-.45f,.8f,0),Vector(0,.8f,-.45f)};
+    const int triangles[][3]={{1,2,3},{1,3,4},{1,4,5},{1,5,2},{0,3,2},{0,4,3},{0,5,4},{0,2,5}};
+    std::vector<float> pin;
+    for(auto& face:triangles)for(int i:face){auto p=points[i];float v[]={p.x,p.y,p.z,0,1,0,0,0,0,0};pin.insert(pin.end(),v,v+10);}
+    int mesh=rl_mesh(pin.data(),int(pin.size()/10));float transform[]={0,0,0,0,0,0,1,1,1};
+    rl_draw(mesh,0,int(pin.size()/10),-1,-1,16777216|2048|1,-2,transform);probeDraw=draws.size()-1;
     emscripten_set_main_loop(render,0,false);return 1;
 }
 EMSCRIPTEN_KEEPALIVE int rl_texture(int w,int h,const uint8_t* pixels) {

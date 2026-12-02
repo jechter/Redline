@@ -17,7 +17,7 @@ python3 -m pip install -r tools/asset/requirements.txt
 python3 -m http.server 8080 --directory build/web
 ```
 
-Open <http://localhost:8080>. Select a car or the city scene. Drag to orbit, scroll/pinch to zoom, shift-drag to pan. A recent browser supporting WebGL 2 is required. The preview loads ~42 MiB of generated scene data instead of the full 214 MB package. Asset generation is currently an offline build step; on-demand track bundles are still planned.
+Open <http://localhost:8080>. Select a car or the city scene. Drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the city scene, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. The preview loads ~42 MiB of generated scene data instead of the full 214 MB package. Asset generation is currently an offline build step; on-demand track bundles are still planned.
 
 In AgentsInTheCloud, start the HTTP server in a tmux session and open port 8080 in a Browser view. Serve **only `build/web`**, not the repository or private SDK/reference directories.
 

@@ -1,6 +1,6 @@
 # Redline → WebAssembly port plan
 
-Implementation progress: [asset/rendering bootstrap status](PORT_STATUS.md). The original plan below remains the roadmap, not a claim that every gate is complete.
+Implementation progress: [runtime/parser/road-contact milestone status](PORT_STATUS.md). The original plan below remains the roadmap, not a claim that every gate is complete.
 
 ## Recommendation
 
