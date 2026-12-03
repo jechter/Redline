@@ -18,6 +18,8 @@ const assert=require('node:assert/strict');const{chromium}=require('playwright')
  await press('ArrowDown',2);await press('Enter');await title('Select Gameplay Mode');await press('Enter');await title('Select Car');
  // The authored challenge lock is not bypassed by the browser menu.
  await press('ArrowDown');await page.waitForTimeout(700);assert.ok((await messages()).includes('LOCKED'));await press('Enter');assert.equal(await page.evaluate(()=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())),'Select Car');
+ await press('F2');await page.waitForTimeout(100);
+ assert.match(await page.locator('#inputDebug').textContent(),/last queued\/read: 6\/6/);assert.match(await page.locator('#inputDebug').textContent(),/view=menu target=canvas/);await press('F2');
  await press('ArrowUp');await page.waitForTimeout(500);await press('ArrowLeft');await page.waitForTimeout(500);await press('Enter');await title('Select Opponents');
  await press('ArrowRight');assert.ok((await messages()).some(s=>s.includes('Number of Opponents:')&&s.endsWith('1')));
  await press('ArrowDown',6);await press('Enter');await page.waitForFunction(()=>redlinePreview.runtime._rl_menu_status()===2&&window.redlineRace,null,{timeout:30000});

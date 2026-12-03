@@ -29,6 +29,7 @@ tSysConfig config{};std::vector<tKeyConfig> keys;
 bool running=false,inRace=false,acknowledged=false,success=false;
 void(*yieldHook)()=nullptr;Request request;int sequence=0;
 std::deque<std::pair<int,char>> input;
+int inputTrace[7]{}; // queued, consumed, flushes, blurs, last queued/read key, pending
 std::set<std::pair<int,int>> loadedCars;std::set<void*> menuAllocations;
 std::string title;int selection=0;
 const char* cars[]={"500gt.car","mini.car","diablo.car"};
@@ -62,8 +63,9 @@ void ConfigureMenu(tInterfaceMenuDescribtion* menu){
     if(name=="Audio Options")for(int i:{2,3,4})disable(i);
     if(name=="Select Opponents")for(int i=2;i<=5;i++)disable(i);
 }
-void Inject(int key,char ch,bool down){ui::Held(key,down);if(down&&input.size()<64)input.emplace_back(key,ch);}
-void Blur(bool hidden){ui::ClearHeld();input.clear();::gSystemSuspended=hidden;}
+const int* InputTrace(){inputTrace[6]=int(input.size());return inputTrace;}
+void Inject(int key,char ch,bool down){ui::Held(key,down);if(down&&input.size()<64){input.emplace_back(key,ch);++inputTrace[0];inputTrace[4]=key;}}
+void Blur(bool hidden){++inputTrace[3];ui::ClearHeld();input.clear();::gSystemSuspended=hidden;}
 void Present(){ui::Publish();yield();ui::ClearDrawing();}
 void Poll(){yield();}
 void Init(){
@@ -88,9 +90,9 @@ void Preference(int index,float value){if(!std::isfinite(value))return;switch(in
 void ApplyRaceOptions(){if(!gConfig)return;gConfig->metricUnits=config.metricUnits;gConfig->hudTransparency=config.hudTransparency;gConfig->guideSigns=config.guideSigns;}
 }
 int gSystemSuspended=0,gReggieConnected=0;
-char GetKeyInput(int* key){auto& q=redline::menus::input;if(q.empty()){if(key)*key=0;return 0;}auto e=q.front();q.pop_front();if(key)*key=e.first;return e.second;}
+char GetKeyInput(int* key){auto& q=redline::menus::input;if(q.empty()){if(key)*key=0;return 0;}auto e=q.front();q.pop_front();++redline::menus::inputTrace[1];redline::menus::inputTrace[5]=e.first;if(key)*key=e.first;return e.second;}
 char PeekKeyInput(int* key){auto& q=redline::menus::input;if(q.empty()){if(key)*key=0;return 0;}if(key)*key=q.front().first;return q.front().second;}
-void FlushKeys(){redline::menus::input.clear();redline::ui::ClearHeld();}
+void FlushKeys(){++redline::menus::inputTrace[2];redline::menus::input.clear();redline::ui::ClearHeld();}
 tVector2 GetMousePos(){return Vector(0,0);}
 void ScreenBlit(){redline::menus::Present();}
 void SystemPoll(int){redline::menus::Poll();}

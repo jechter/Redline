@@ -366,6 +366,7 @@ EMSCRIPTEN_KEEPALIVE const char* rl_menu_title(){return redline::menus::Title().
 EMSCRIPTEN_KEEPALIVE int rl_menu_selection(){return redline::menus::Selection();}
 EMSCRIPTEN_KEEPALIVE const int* rl_menu_request(){static int out[10];const auto& q=redline::menus::Pending();int values[]={q.kind,q.id,q.car,q.color,q.opponent,q.opponentColor,q.track,q.laps,q.reverse,0};std::copy(values,values+10,out);return out;}
 EMSCRIPTEN_KEEPALIVE void rl_menu_ack(int id,int success){redline::menus::Acknowledge(id,success!=0);}
+EMSCRIPTEN_KEEPALIVE const int* rl_menu_input_trace(){return redline::menus::InputTrace();}
 EMSCRIPTEN_KEEPALIVE void rl_menu_input(int key,int character,int down){redline::menus::Inject(key,char(character),down!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_blur(int hidden){redline::menus::Blur(hidden!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_race_end(){redline::menus::RaceEnded();}

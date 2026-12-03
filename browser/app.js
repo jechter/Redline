@@ -7,6 +7,7 @@ let menuSession=false,menuPaint=[0,0],menuRequestBusy=false,menuAudioAttempted=f
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
+  if(menuSession)document.body.classList.add('showBrowserTools');
   console.error(error); $('status').textContent = window.redlinePreview?'Preview stopped after an error':'Preview could not start';
   $('error').textContent = error.message || String(error); $('progress').hidden = true;
 }
@@ -190,6 +191,16 @@ for(const id of ['laps','direction','opponent','driver'])$(id).onchange=()=>{if(
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 const uiKeyCodes={Escape:8,ArrowUp:1,ArrowDown:2,Enter:6,NumpadEnter:7};
 const uiKeysHeld=new Set();
+const inputEvents=[];
+// Keep a bounded, local-only trace: browser delivery versus native queue consumption.
+// This is shown only in Browser tools, never in the original game UI.
+function traceInput(event){
+  inputEvents.push(`${event.type} key=${JSON.stringify(event.key)} code=${JSON.stringify(event.code)} view=${view} target=${event.target?.id||event.target?.tagName} repeat=${event.repeat}`);
+  if(inputEvents.length>12)inputEvents.shift();
+}
+window.addEventListener('keydown',traceInput,true);
+window.addEventListener('keyup',traceInput,true);
+
 function originalUIKey(code,down){
   const action=runtime._rl_ui_key(uiKeyCodes[code],down?1:0);
   if(action===1){selectView('studio');if(menuSession){runtime._rl_menu_race_end();showMenuView();}}else if(action===4)startDrive();
@@ -358,6 +369,10 @@ let lastMenuPrefs='';
 async function menuTick(){
  if(!runtime||!menuSession)return;
  const status=runtime._rl_menu_status();if(status<0){menuSession=false;document.body.classList.add('showBrowserTools');fail(new Error(runtime.UTF8ToString(runtime._rl_menu_error())));return;}if(status===0&&view==='menu')$('menuStatus').textContent='Redline exited. Reload this page to start again.';
+ if(document.body.classList.contains('showBrowserTools')){
+  const p=runtime._rl_menu_input_trace()/4,t=Array.from(runtime.HEAP32.subarray(p,p+7));
+  $('inputDebug').textContent=`Menu: ${runtime.UTF8ToString(runtime._rl_menu_title())} (status ${status})\nKeys queued/read: ${t[0]}/${t[1]}; pending: ${t[6]}; last queued/read: ${t[4]}/${t[5]}\nFlushes: ${t[2]}; focus changes: ${t[3]}; focused: ${document.hasFocus()}\n${inputEvents.join('\n')}`;
+ }
  const values=Array.from({length:5},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
  const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem('redline.browser.menu-options.v1',encoded);}catch{menuPrefsWritable=false;}}
  if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+10));if(!q[0])return;

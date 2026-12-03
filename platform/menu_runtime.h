@@ -8,6 +8,7 @@ void Init();void Run();bool Active();bool InRace();bool Running();
 const Request& Pending();void Acknowledge(int id,bool success);void RaceEnded();
 void SetYield(void(*callback)());void SetClock(double(*callback)());
 void Inject(int key,char character,bool down);void Blur(bool hidden);
+const int* InputTrace();
 void RegisterMenu(void* allocation);void DisposeMenu(void* allocation);
 void ConfigureMenu(tInterfaceMenuDescribtion* menu);void ObserveMenu(tInterfaceMenuDescribtion* menu,int selection);
 const std::string& Title();int Selection();
