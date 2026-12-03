@@ -1,6 +1,8 @@
 # Port status — racing, effects and depth-correct transparency
 
-Current: **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
+Author-directed priority: **restore the original UI and behavior, not redesign them.** See [FIDELITY.md](FIDELITY.md) for the UI source audit and new implementation order. The original HUD/menus are not running yet; the custom browser UI remains prototype scaffolding.
+
+Current implemented build: **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
 
 ## Initial preview: working at that milestone
 

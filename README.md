@@ -2,6 +2,10 @@
 
 Original Redline sources, with a work-in-progress browser port. **The current build is an early local race—not the complete restored game.** Three stock cars can race on City Short Circuit or High Speed Loop in either direction using the original tire, suspension, drivetrain, controls, road/scenery collision and checkpoint/lap routines at 75 Hz. Add one original-AI opponent, or watch an AI demo. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
 
+## Direction: restore the original game
+
+**Fidelity takes priority over new features or redesign.** The current browser HUD/sidebar are prototype diagnostics, not the intended final UI. The next milestone is running the original font, gauges and race HUD, followed by the original menus. Browser adapters should preserve original assets, layout and behavior; current rendering/audio approximations are provisional. See [the fidelity-first direction and UI source audit](docs/FIDELITY.md).
+
 ## Build the browser preview
 
 Requirements: Git LFS, CMake 3.16+, a C++17 compiler, Python 3.10+, Pillow, Node.js (included with typical Emscripten SDK setups), and Emscripten. Tested here with Emscripten **3.1.69**, Clang 19/21, CMake 4.2.3 and Pillow 12.1.1 on Linux ARM64. No Mac SDKs are needed. Emscripten must be on your PATH (`emcmake` and `em++`).

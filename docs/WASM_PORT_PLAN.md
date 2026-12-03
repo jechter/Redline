@@ -2,6 +2,10 @@
 
 Implementation progress: [runtime/parser/road-contact milestone status](PORT_STATUS.md). The original plan below remains the roadmap, not a claim that every gate is complete.
 
+## Current author direction
+
+Restore original presentation and behavior, not a redesigned game. [FIDELITY.md](FIDELITY.md) supersedes prototype feature-expansion priorities and records the original UI source paths. Prioritize original font/text, gauges and in-game HUD, then the original menu flow, before more tracks or custom presentation work. Existing approximate browser effects are temporary backends, not reference targets.
+
 ## Recommendation
 
 Keep the original C++ game and simulation. Replace its operating-system and proprietary-library integrations with a small portable platform layer, and port its renderer to WebGL 2. Use Emscripten + SDL2 + CMake, initially single-threaded. Make **one original car driving on one original track in a browser** the first playable target, not a fully restored main menu or multiplayer.
@@ -235,7 +239,7 @@ Preserve useful gameplay message concepts, but version and bounds-check a new ex
 - **Browser tests:** loading/progress/failure, responsive input, 60/120/144 Hz displays, tab suspension, no stuck keys, repeated race/menu transitions, persistence after reload, storage denial, gamepad disconnection and audio resume.
 - **Reference evidence:** if the original Mac game can still run, record a stock lap and capture menus, car selection, shadows, rain/night/fog, audio loops and replay behavior. That gives a stronger parity target than code inspection alone.
 
-**Immediate next action:** broaden stock-track coverage, then AI grids and horn/turbo/Doppler audio. Milestones 11–12 now cover global mesh alpha/depth, initial directional lighting/contact shadows and persistent original skid strips. Full stencil/scenery shadows and material-lighting parity remain future fidelity work. Preserve original full human/assisted AI physics and fixed 75 Hz timing; add incremental regression gates rather than changing handling to fit presentation features.
+**Immediate next action:** port the original font/text and 2D UI drawing path, then run original gauges/race HUD and pause/escape/results screens. Restore original menus next, adapting browser scheduling and OS services rather than redesigning them. This author-directed fidelity priority supersedes the earlier next-track/AI/audio expansion order. See `FIDELITY.md`.
 
 
 ### Milestone 10 update
