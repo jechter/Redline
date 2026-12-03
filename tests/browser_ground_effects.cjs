@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');const{chromium}=require('playwright')
  await page.waitForFunction(frame=>window.redlineDrive[6]>=frame+135,firstFrame,{timeout:15000});
  await page.keyboard.up('ArrowUp');await page.click('#pauseDrive');
  // Keep the real launch-slip marks in view (a faster car can leave them behind).
- await page.evaluate(()=>redlinePreview.runtime._rl_camera(101,0,1.0,50,0,0,0));await page.waitForTimeout(200);
+ await page.evaluate(()=>redlinePreview.runtime._rl_camera(101,0,1.0,50,0,0,0));await page.waitForTimeout(1000);
  const count=await page.evaluate(()=>redlinePreview.runtime._rl_skid_count());assert.ok(count>0&&count<=512);
  assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_skid_draw_count()),count);
  await page.waitForTimeout(350);assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_skid_count()),count);

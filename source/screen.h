@@ -1,7 +1,11 @@
 #ifndef __SCREEN
 #define __SCREEN
 
+#ifdef REDLINE_PORTABLE
+#include "../platform/gl_types.h"
+#else
 #include <OpenGL/gl.h>
+#endif
 
 typedef struct{
 	int xSize,ySize;

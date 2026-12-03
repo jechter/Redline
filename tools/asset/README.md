@@ -29,3 +29,8 @@ The inspector validates the magic, table size, names, duplicates and payload ran
 - Representative car/map/font/environment definitions decoded to plausible original text. A sound sample (`barricade.wav.ima`) starts with `asnd` and contains `mIMA`: it is not simply a standard WAV renamed `.ima`. Its container and codec still need a separate decoder/conversion test.
 
 The full manifest from this workspace is at `/persistent/redline-reference/data-manifest.json`. Decoded hashes establish a repeatable baseline; they do not prove that the assets match the game's legacy `MemoryChecksum` values or that every binary asset parses/render correctly. Next: validate model/road/texture headers and stock-car/track dependency closure, then implement the portable runtime.
+
+
+### Original UI images
+
+Preview manifest v5 adds original full-resolution font, gauges, UI sprites and map overviews. Building these requires ImageMagick (`magick` or `convert`) for uncached PICT images, in addition to Pillow. The bounded/timed offline converter in `images.py` preserves decoded channels and fails required UI image conversion rather than substituting placeholders. No QuickTime/Mac SDK is needed or redistributed. ImageMagick output has not been compared against an executing QuickTime importer; keep that reference-validation distinction explicit. World-preview mip selection remains separate from full-resolution UI loading.

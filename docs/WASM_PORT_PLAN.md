@@ -239,7 +239,7 @@ Preserve useful gameplay message concepts, but version and bounds-check a new ex
 - **Browser tests:** loading/progress/failure, responsive input, 60/120/144 Hz displays, tab suspension, no stuck keys, repeated race/menu transitions, persistence after reload, storage denial, gamepad disconnection and audio resume.
 - **Reference evidence:** if the original Mac game can still run, record a stock lap and capture menus, car selection, shadows, rain/night/fog, audio loops and replay behavior. That gives a stronger parity target than code inspection alone.
 
-**Immediate next action:** port the original font/text and 2D UI drawing path, then run original gauges/race HUD and pause/escape/results screens. Restore original menus next, adapting browser scheduling and OS services rather than redesigning them. This author-directed fidelity priority supersedes the earlier next-track/AI/audio expansion order. See `FIDELITY.md`.
+**Immediate next action:** restore the original main menu, car/map selection and options through browser-safe scheduling. Milestone 13 now runs original font/gauge/race/pause/results/escape UI and removes the redesigned HUD. Keep using original source and assets; the browser diagnostic launcher is not the final menu. See `FIDELITY.md` and `PORT_STATUS.md` for scope and remaining adapter/reference work.
 
 
 ### Milestone 10 update
@@ -255,3 +255,8 @@ The user approved tackling the previously deferred global mesh transparency/dept
 ### Milestone 12 update
 
 Initial environment-directional lighting, approximate road-conforming soft car contact shadows and persistent original full-simulation tire strips are implemented and independently switchable. Native/wasm tests cover bounded strip lifecycle and effects/query physics-RNG parity; browser tests prove visible shadow/mark pixel changes and directional-normal shading. These are not restored stencil volumes or complete material-lighting parity. See `PORT_STATUS.md`; wider track coverage is next.
+
+
+### Milestone 13 update
+
+Original text, gauges/panels, in-game displays, background fade and escape selection now run via a narrow captured-GL WebGL adapter. The redesigned HUD has been removed. Native/wasm/browser and real-lap results tests pass; source reuse is not a pixel-identical original-Mac validation. Full menu restoration is next, ahead of content expansion or presentation redesign.

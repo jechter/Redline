@@ -1,8 +1,16 @@
 //rendercar.cpp
 //code to render a car
 
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include <cstdio>
+#include <cstring>
+#else
 #include <OpenGL/gl.h>
+#endif
+#ifndef REDLINE_PORTABLE_UI
 #include <OpenGL/glext.h>
+#endif
 #include <math.h>
 #include "carphysics.h"
 #include "vectors.h"
@@ -171,6 +179,7 @@ void CarRenderPanels(tGameEntity *carEntity,float opacity)
 
 }
 
+#ifndef REDLINE_PORTABLE_UI
 #define kShiftAnimationTime 0.3
 #define kArmNumEdges 6
 #define kArmRadius 0.04
@@ -666,3 +675,5 @@ void CarRenderEntityShadow(tGameEntity *carEntity,float shadowLength)
 		}
 }
 
+
+#endif // non-UI vehicle renderer

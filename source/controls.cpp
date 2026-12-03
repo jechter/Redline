@@ -461,7 +461,7 @@ void ControlEntities()
 
 }
 
-#ifndef REDLINE_VEHICLE_LAB
+#if !defined(REDLINE_VEHICLE_LAB) || defined(REDLINE_PORTABLE_UI_INPUT)
 
 extern float gEscDisplay;
 
@@ -516,6 +516,8 @@ void HandleEscModeInput()
 	}
 }
 
+#endif // original escape handler is also available to the portable UI
+#ifndef REDLINE_VEHICLE_LAB
 void HandleChatModeInput()
 {
 	while(char ch=GetKeyInput(NULL))

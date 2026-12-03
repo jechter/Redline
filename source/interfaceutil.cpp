@@ -1,4 +1,10 @@
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include <cstdio>
+#include <cstring>
+#else
 #include <OpenGL/gl.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -15,9 +21,11 @@
 #include "gamesystem.h"
 #include "gamesound.h"
 #include "random.h"
+#ifndef REDLINE_PORTABLE_UI
 #include "interfacemultiplayer.h"
 #include "log.h"
 #include "initexit.h"
+#endif
 
 int gJoinFlag=false;
 int gInterfaceType=false;
@@ -126,6 +134,7 @@ void InterfaceDrawBackgroundFade(float opacity,int showtop)
 	gTexturesQualityModifier=0;
 }
 
+#ifndef REDLINE_PORTABLE_UI
 void InterfaceDrawBackground(tFileRef background,tFileRef image,float imageXScale,float imageYScale,float imageXPos,float imageYPos,float alpha)
 {
 	glLoadIdentity();
@@ -467,6 +476,7 @@ void CashString(int cash, char *str)
 		sprintf(str,"$%d",cash);
 }
 
+#endif
 void MakeNumString(int i,char *str)
 {
 	if((i%10)==1&&i!=11)
@@ -479,6 +489,7 @@ void MakeNumString(int i,char *str)
 		sprintf(str,"%dth",i);
 }
 
+#ifndef REDLINE_PORTABLE_UI
 void InterfaceInitMenu(tInterfaceMenuDescribtion *menu,int numItems,char *title)
 {
 	menu->items=(tInterfaceMenuItemDescribtion*)MemoryAllocateBlock(sizeof(tInterfaceMenuItemDescribtion)*numItems);
@@ -1199,3 +1210,4 @@ void TeaserScreen()
 	}
 	InterfaceDisposeMenu(&menu);
 }
+#endif

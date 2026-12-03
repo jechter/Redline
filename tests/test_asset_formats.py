@@ -6,6 +6,7 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/asset'))
 from formats import model,road,texture_levels
 from build_preview import definition
+from images import pict_image
 
 
 class FormatTests(unittest.TestCase):
@@ -31,6 +32,10 @@ class FormatTests(unittest.TestCase):
         struct.pack_into('>f',broken,4,math.nan)
         with self.assertRaises(ValueError):road(broken)
         with self.assertRaises(ValueError):road(b'\0\0\0\2')
+
+    def test_pict_bounds_reject_before_external_decoder(self):
+        for data in [b"",bytes(526),bytes(514)+struct.pack(">4h",0,0,5000,5000)+bytes(4)]:
+            with self.assertRaises(ValueError):pict_image(data)
 
     def test_texture_bounds(self):
         data=struct.pack('>2I9I',1,8,0,0xde1,0,0x1908,1,1,0,0x1908,0x1401)+bytes([1,2,3,4])

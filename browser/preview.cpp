@@ -17,6 +17,8 @@
 #include "roads.h"
 #include "render_policy.h"
 #include "tracks.h"
+#include "ui_draw.h"
+#include "controls.h"
 #include <map>
 #include "fileio.h"
 #include "carphysics.h"
@@ -96,6 +98,8 @@ static void renderParticles(const float* view,const float* projection,tVector3 e
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);
 }
 #include "ground_effects.h"
+#include "original_ui.h"
+static OriginalUIRenderer originalUI;
 static GroundEffectsRenderer groundEffects;
 static bool shadowsEnabled=true,lightingEnabled=true;
 static void render() {
@@ -214,6 +218,10 @@ static void render() {
     renderStats[2]=unsigned(transparent.size());renderStats[4]=unsigned(prepared.size());
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);glActiveTexture(GL_TEXTURE0);
     if(activeScene==101&&vehicle)renderParticles(view,projection,eye);
+    if(activeScene==101&&vehicle){
+        try{redline::ui::BeginFrame(width,height,emscripten_get_now()/1000);redline::ui::Render();originalUI.render(textures,white);}
+        catch(const std::exception& e){drivePaused=gPaused=true;driveFault=true;runtimeError=e.what();}
+    }
     glDepthMask(GL_TRUE);++frames;
 }
 extern "C" {
@@ -245,6 +253,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,i
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
     try{
         PortableStartVehicle(names[car],trackNames[selectedTrack],12345,laps,opponent<0?nullptr:names[opponent],demo!=0,reverse!=0);
+        redline::ui::Reset();originalUI.triangles=originalUI.missing=0;
         driveCars[0]=car;driveCars[1]=opponent;
         size_t originals=draws.size();
         for(int actor=0;actor<PortablePlayerCount();actor++)for(size_t i=0;i<originals;i++)if(draws[i].scene==driveCars[actor]){
@@ -284,7 +293,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_draw_count(int actor){
     return int(std::count_if(draws.begin(),draws.end(),[&](const Draw& d){return d.actor==actor;}));
 }
 EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16)});}
-EMSCRIPTEN_KEEPALIVE void rl_drive_pause(int paused){drivePaused=paused;driveClock.suspend();lastDriveTime=0;}
+EMSCRIPTEN_KEEPALIVE void rl_drive_pause(int paused){drivePaused=paused;gPaused=paused;driveClock.suspend();lastDriveTime=0;}
 EMSCRIPTEN_KEEPALIVE const char* rl_drive_fault(){return driveFault?runtimeError.c_str():"";}
 EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
     auto* e=PortableVehicle();if(!e)return nullptr;auto* p=static_cast<tCarPhysics*>(e->physics);int contact=0;
@@ -299,6 +308,15 @@ EMSCRIPTEN_KEEPALIVE void rl_tracks_enable(int enabled){PortableTracksEnable(ena
 EMSCRIPTEN_KEEPALIVE int rl_skid_count(){return int(PortableTracks().size());}
 EMSCRIPTEN_KEEPALIVE int rl_shadow_count(){return activeScene==101&&driveRunning?int(groundEffects.shadowCount):0;}
 EMSCRIPTEN_KEEPALIVE int rl_skid_draw_count(){return activeScene==101&&driveRunning?int(groundEffects.trackCount):0;}
+EMSCRIPTEN_KEEPALIVE int rl_ui_menu_mode(){return gInputEscMode;}
+EMSCRIPTEN_KEEPALIVE int rl_ui_key(int key,int down){int action=redline::ui::Key(key,down!=0);drivePaused=gPaused;driveClock.suspend();lastDriveTime=0;return action;}
+EMSCRIPTEN_KEEPALIVE int rl_ui_batch_count(){return int(redline::ui::DrawFrame().batches.size());}
+EMSCRIPTEN_KEEPALIVE const char* rl_ui_texture(int index){const auto& batches=redline::ui::DrawFrame().batches;return index>=0&&index<int(batches.size())&&batches[index].texture>=0?FileGetName(batches[index].texture):"";}
+EMSCRIPTEN_KEEPALIVE int rl_ui_message_count(){return driveRunning?int(redline::ui::Messages().size()):0;}
+EMSCRIPTEN_KEEPALIVE const char* rl_ui_message(int index){const auto& messages=redline::ui::Messages();return index>=0&&index<int(messages.size())?messages[index].c_str():"";}
+EMSCRIPTEN_KEEPALIVE int rl_ui_triangles(){return driveRunning?int(originalUI.triangles):0;}
+EMSCRIPTEN_KEEPALIVE int rl_ui_missing(){return int(originalUI.missing);}
+EMSCRIPTEN_KEEPALIVE void rl_bind_ui(const char* name,int texture,int w,int h){int ref=FileGetReference(const_cast<char*>(name));if(ref>=0&&texture>=0&&texture<int(textures.size())){originalUI.bindings[ref]=texture;redline::ui::BindTextureSize(ref,w,h);}}
 EMSCRIPTEN_KEEPALIVE int rl_particle_count(){return int(PortableParticles().size());}
 EMSCRIPTEN_KEEPALIVE void rl_particles_enable(int enabled){PortableParticlesEnable(enabled!=0);}
 EMSCRIPTEN_KEEPALIVE const float* rl_hud_state(){

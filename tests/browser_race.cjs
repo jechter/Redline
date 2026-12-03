@@ -19,6 +19,8 @@ const {chromium}=require('playwright');
     assert.equal(await page.locator('#personalBest').innerText(),'—');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(RedlineProfile.KEY)).records.length),0);
     assert.equal(await page.locator('#countdown').innerText(),'Finished');
+    await page.waitForFunction(()=>{const r=redlinePreview.runtime;return Array.from({length:r._rl_ui_message_count()},(_,i)=>r.UTF8ToString(r._rl_ui_message(i))).includes('Best Drivers:')});
+    await page.waitForTimeout(800);await page.locator('#canvas').screenshot({path:'build/proof/original-ui-results.png'});
     const frame=await page.evaluate(()=>{let p=redlinePreview.runtime._rl_drive_state()/4;return redlinePreview.runtime.HEAPF32[p+6];});
     await page.waitForTimeout(500);
     assert.equal(await page.evaluate(()=>{let p=redlinePreview.runtime._rl_drive_state()/4;return redlinePreview.runtime.HEAPF32[p+6];}),frame);

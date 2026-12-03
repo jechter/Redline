@@ -35,8 +35,8 @@ async function exclusiveFiles(page,index){return page.evaluate(index=>{
     assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);
     const draws=await page.evaluate(()=>[0,1].map(i=>redlinePreview.runtime._rl_track_draw_count(i)));
     await page.click('#drive');await page.waitForFunction(()=>window.redlineDrive?.[6]>100);
-    assert.equal(await page.locator('#raceHud').isVisible(),true);
-    assert.match(await page.locator('#hudLap').innerText(),/Lap 1 \/ 3/);
+    assert.ok(await page.evaluate(()=>redlinePreview.runtime._rl_ui_triangles()>0));
+    assert.match(await page.locator('#lap').innerText(),/1 \/ 3/);
     const before=requests.length;await selected(page,0);assert.ok((await frame(page))<75);
     await selected(page,1);await selected(page,0);
     assert.equal(requests.length,before); // Both track GPU/resource caches are warm.

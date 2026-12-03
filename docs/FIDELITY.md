@@ -12,9 +12,9 @@ not redesign or improve it. This supersedes prototype feature-expansion prioriti
 - Keep original 75 Hz simulation and the original full-human/assisted-AI distinction.
   Audit existing deviations rather than silently treating them as original behavior.
 - Keep SDKs reference-only and outside Git; do not copy or ship proprietary SDK code.
-- The current web sidebar and custom canvas HUD are diagnostic scaffolding, **not**
-  the target game UI. Retain diagnostics separately as needed while replacing the
-  normal game presentation with the original UI.
+- The web sidebar remains diagnostic scaffolding, **not** the target main menu.
+  The custom canvas/DOM race HUD was removed in milestone 13 and replaced with
+  original C++ UI drawing. Retain diagnostics separately as the original menus return.
 - Approximate browser lighting/contact shadows and calibrated audio are provisional,
   not reference visuals/sound. Do not expand or beautify them as an end in themselves.
 - Separate necessary portability/safety fixes from behavior changes. Review previous
@@ -33,19 +33,19 @@ not redesign or improve it. This supersedes prototype feature-expansion prioriti
 
 The runtime bootstrap already includes `.font` definitions and the full asset-name
 index. UI images/glyph textures still need to join the demand-loaded GPU assets.
-Original UI files are not currently in the portable target: they depend on legacy
-GL, OS input/time/screen services and wider game state. Merely enabling them in CMake
-will not make the original UI work.
+Milestone 13 compiles original text, race displays, gauges/panels, background fade
+and escape selection code with explicit portability guards. The adapter captures
+legacy 2D GL commands for WebGL and bridges browser time/input/texture metadata.
+Blocking main/selection/options menus and broader game services are not ported yet.
 
 ## Next implementation order
 
-1. Port the original font/text and 2D UI drawing path with executable layout/texture tests.
-2. Run the original gauges and race HUD, then original pause/escape/results displays;
-   remove the redesigned HUD from the normal racing view once the replacement works.
-3. Restore original main menu, car/track selection and options with browser-safe waits.
-4. Audit provisional renderer/audio behavior and defaults against original source,
+1. **Done, milestone 13:** original font/text drawing, gauges/race HUD, pause/results/escape displays and original escape selection handler, with native/wasm/browser tests. Redesigned race HUD removed.
+2. Restore original main menu, car/track selection and options with browser-safe waits.
+3. Audit provisional renderer/audio behavior and defaults against original source,
    screenshots and, if available, the original executable. Resume content expansion
    only when it supports that restoration path.
 
-This document records the direction and source audit. It does **not** claim the
-original HUD or menus are already running in the browser.
+The original in-game UI is now running, but the original main/selection/options
+menus are not. Source-code reuse is not proof of pixel-identical original-Mac
+rendering: visual/reference comparison and adapter limitations still need review.

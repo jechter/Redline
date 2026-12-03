@@ -1,4 +1,10 @@
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include <cstdio>
+#include <cstring>
+#else
 #include <OpenGL/gl.h>
+#endif
 #include <math.h>
 #include "text.h"
 #include "entities.h"
@@ -911,6 +917,7 @@ void DimScreen(float opacity)
 
 void ChatDisplay()
 {
+#ifndef REDLINE_PORTABLE_UI
 	if(gInputChatMode)
 	{
 		int offset=0;
@@ -960,6 +967,7 @@ void ChatDisplay()
 		
 	//	TextPrintfToBufferFormatedColored(Vector(-0.4,1.0-i*0.07),0.03,kTextAlignLeft,1,1,1,a,gGameChatMessagesRecv[i].message);
 	}
+#endif // offline portable slice has no chat transport
 }
 
 void EscDisplay(float opacity)
@@ -1085,7 +1093,7 @@ void ReplayDisplay(float opacity)
 			if(playerRanks[i]==gReplayViewedEntityID)
 				sprintf(name,"*%s",phys->plateName?phys->plateName:car->carName);
 			else
-				sprintf(name,phys->plateName?phys->plateName:car->carName);
+				snprintf(name,sizeof(name),"%s",phys->plateName?phys->plateName:car->carName);
 			
 			if(playerRanks[i]==gGameInfo->playerID)
 			{

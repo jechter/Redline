@@ -15,6 +15,7 @@ import struct
 import sys
 from formats import model, road, texture_levels
 from audio import wav
+from images import pict_image
 from inspect_package import index_package, decoder
 
 
@@ -80,7 +81,7 @@ class Bundle:
         self.used[name]=hashlib.sha256(data).hexdigest()
         return data
 
-    def texture(self, name, variant=0):
+    def texture(self, name, variant=0, full_resolution=False):
         from PIL import Image
         name = self.resolve(name or 'null.raw')
         if variant:
@@ -88,16 +89,17 @@ class Bundle:
             alt=f'{base}#{variant:x}{sep}{ext}'
             if alt.lower() in self.entries:
                 name=self.resolve(alt)
-        if name in self.textures:
-            return self.textures[name]['id']
+        existing=self.textures.get(name)
+        if existing and (not full_resolution or existing.get('full_resolution')):
+            return existing['id']
         data=self.get(name)
         if name.endswith('.url'):
             fields,_=definition(data)
-            return self.texture(text(fields['offlineImage']))
+            return self.texture(text(fields['offlineImage']),full_resolution=full_resolution)
         if name.endswith('.txr'):
             levels=texture_levels(data)
             # Keep bootstrap textures at <=512px using existing original mips.
-            level=next((x for x in levels if max(x['width'],x['height'])<=512),levels[-1])
+            level=levels[0] if full_resolution else next((x for x in levels if max(x['width'],x['height'])<=512),levels[-1])
             w,h=level['width'],level['height']
             if level['packed']:
                 fourcc={0x83f0:b'DXT1',0x83f1:b'DXT1',0x83f2:b'DXT3',0x83f3:b'DXT5'}[level['internal']]
@@ -120,14 +122,22 @@ class Bundle:
             try:
                 image=Image.open(io.BytesIO(data)).convert('RGBA')
             except Exception as exc:
-                self.warnings.append(f'Preview placeholder for legacy image {name}: {type(exc).__name__}')
-                return self.texture('null.raw')
-        if max(image.size)>512:
+                if name.endswith('.pct'):
+                    try:image=pict_image(data)
+                    except Exception:
+                        if full_resolution:raise
+                        self.warnings.append(f'Preview placeholder for legacy image {name}: PICT conversion failed')
+                        return self.texture('null.raw')
+                elif full_resolution:raise
+                else:
+                    self.warnings.append(f'Preview placeholder for legacy image {name}: {type(exc).__name__}')
+                    return self.texture('null.raw')
+        if not full_resolution and max(image.size)>512:
             image.thumbnail((512,512), Image.Resampling.LANCZOS)
-        idx=len(self.textures)
+        idx=existing['id'] if existing else len(self.textures)
         path=f'texture-{idx}.rgba'
         (self.output/path).write_bytes(image.tobytes())
-        self.textures[name]=dict(id=idx,name=name,file=path,width=image.width,height=image.height)
+        self.textures[name]=dict(id=idx,name=name,file=path,width=image.width,height=image.height,full_resolution=full_resolution)
         return idx
 
     def mesh(self, name, variant=0):
@@ -219,7 +229,16 @@ def main():
         tracks.append(dict(name=text(fields['name']),source=source,objects=objects,
                            center=center,distance=900,probe=90.5,mapPath=[[p[0],p[2]] for p in path]))
     effects={name:b.texture(name) for name in ['spark.pct','exhaustsmoke.pct','exhaustfire.pct','smoke.pct','dirt.pct','tracks-tarmac.pct','tracks-dirt.pct','tracks-rain.pct']}
-    result=dict(version=4,cars=cars,tracks=tracks,effects=effects,audio=audio,
+    # Original UI sprites, gauge variants, font atlas and authored map overviews.
+    # UI asks for original top-resolution pixels, not the world-preview mip cap.
+    font,_=definition(b.get('test.font'))
+    ui_names={text(font['fontTexture']),'tachoredline.tif','whitedot.pct','whitediamond.pct','cornersign.pct','wrongdirsign.pct','towsign.pct','goldmedal.pct','silvermedal.pct','bronzemedal.pct','stereo.pct','menupointer.tif','background.tif','menustripe.tif'}
+    ui_names.update(re.findall(r'(?:gaugeTexture|pointerTexture)\s+"([^"\r\n]+)"',b.get('gauges.cfg').decode('mac_roman')))
+    for track in tracks:
+        fields,_=definition(b.get(track['source']))
+        if int(fields.get('hasOverview','0')):ui_names.add(text(fields['overview']))
+    ui={name:b.texture(name,full_resolution=True) for name in sorted(ui_names)}
+    result=dict(version=5,cars=cars,tracks=tracks,effects=effects,ui=ui,audio=audio,
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)
     (args.output/'scene.json').write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')

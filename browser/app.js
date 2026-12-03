@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
-let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null, hud=null;
+let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -92,8 +92,8 @@ function selectView(next) {
   $('drive').setAttribute('aria-pressed',String(view==='drive'));
   $('car').disabled=view==='city';
   $('rotate').disabled=view==='drive';
-  $('driving').hidden=view!=='drive';$('raceHud').hidden=view!=='drive';$('hudCanvas').hidden=view!=='drive';
-  if(view!=='drive'){sound?.stop();hud?.clear();}
+  $('driving').hidden=view!=='drive';canvas.parentElement.classList.toggle('originalRace',view==='drive');
+  if(view!=='drive'){sound?.stop();}
   for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=view==='drive'&&$('driver').value==='1';
   $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · M sound · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · M sound · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   $('contact').hidden=view!=='city';
@@ -130,7 +130,7 @@ function sendDriveInput(){
 }
 function clearDriveInput(){driveKeys.clear();if(runtime)runtime._rl_drive_input(0);document.querySelectorAll('[data-drive-key]').forEach(button=>button.setAttribute('aria-pressed','false'));}
 function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+14)):null;}
-function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
+function pauseDrive(paused){if(view!=='drive'||(!paused&&runtime._rl_ui_menu_mode()))return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 function startDrive(){
   if(switchingTrack)return;
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
@@ -182,15 +182,23 @@ function soundLabels(){if(sound){$('soundStatus').textContent=sound.status;$('so
 $('restartDrive').onclick=startDrive;
 for(const id of ['laps','direction','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();else saveSelections();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
+const uiKeyCodes={Escape:8,ArrowUp:1,ArrowDown:2,Enter:6,NumpadEnter:7};
+const uiKeysHeld=new Set();
+function originalUIKey(code,down){
+  const action=runtime._rl_ui_key(uiKeyCodes[code],down?1:0);
+  if(action===1)selectView('studio');else if(action===4)startDrive();
+  else{const paused=Boolean(driveState()?.[11]);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
+}
 window.addEventListener('keydown',event=>{
   if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
+  if(event.code==='Escape'||runtime._rl_ui_menu_mode()){event.preventDefault();clearDriveInput();if(uiKeyCodes[event.code]&&!event.repeat){uiKeysHeld.add(event.code);originalUIKey(event.code,true);}return;}
   if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
   if(!event.repeat&&event.code==='KeyM'){event.preventDefault();$('soundToggle').click();}
   if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
   if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
 });
-window.addEventListener('keyup',event=>{if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
-window.addEventListener('blur',()=>{if(view==='drive')pauseDrive(true);});
+window.addEventListener('keyup',event=>{if(uiKeysHeld.delete(event.code)&&runtime&&view==='drive')originalUIKey(event.code,false);if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
+window.addEventListener('blur',()=>{if(runtime)for(const code of uiKeysHeld)runtime._rl_ui_key(uiKeyCodes[code],0);uiKeysHeld.clear();if(view==='drive')pauseDrive(true);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='drive')pauseDrive(true);});
 for(const button of document.querySelectorAll('[data-drive-key]')){
   button.style.touchAction='none';
@@ -216,10 +224,6 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime)return;distan
 let previous=performance.now();
 function animate(now) {
   if(runtime&&auto&&view!=='drive'&&!document.hidden) {yaw+=(Math.min(now-previous,50)/1000)*.25;camera();}
-  if(runtime&&hud&&view==='drive'){
-    const d=driveState(),ptr=runtime._rl_race_state(),hp=runtime._rl_hud_state();
-    if(d&&ptr&&hp)hud.draw(d,Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+21)),Array.from(runtime.HEAPF32.subarray(hp/4,hp/4+9)),scene.track);
-  }
   previous=now;requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
@@ -227,7 +231,7 @@ requestAnimationFrame(animate);
   runtime = await createRedline({canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))});
   resize();if(!runtime._rl_init())throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
-  scene=await response.json();if(scene.version!==4)throw new Error('Unsupported asset bundle version');
+  scene=await response.json();if(scene.version!==5)throw new Error('Unsupported asset bundle version');
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==runtime.UTF8ToString(runtime._rl_track_source(i))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   const params=new URLSearchParams(location.search);
   localProfile=new RedlineProfile.Profile(scene);const startup={...localProfile.settings};
@@ -291,8 +295,9 @@ requestAnimationFrame(animate);
     try{instances(scene.tracks[index].objects,100,index);installedTracks.add(index);}
     catch(error){runtime._rl_remove_track_draws(index);throw error;}
   };
-  await uploadObjects(scene.cars.flatMap(c=>c.objects),Object.values(scene.effects));
+  await uploadObjects(scene.cars.flatMap(c=>c.objects),[...Object.values(scene.effects),...Object.values(scene.ui)]);
   for(const [name,id] of Object.entries(scene.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_particle(ptr,textureIds.get(id)));}
+  for(const [name,id] of Object.entries(scene.ui)){const t=scene.textures[id],bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_ui(ptr,textureIds.get(id),t.width,t.height));}
   scene.cars.forEach((c,i)=>instances(c.objects,i));await ensureTrack(track);
   for(const [i,c] of scene.cars.entries()) {$('car').add(new Option(c.name,String(i)));$('opponent').add(new Option('AI · '+c.name,String(i)));}
   $('car').value=String(car);$('laps').value=String(startup.laps);$('direction').value=startup.reverse?'1':'0';$('driver').value=startup.demo?'1':'0';
@@ -302,7 +307,7 @@ requestAnimationFrame(animate);
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   for(const [id,method] of presentationControls)runtime[method]($(id).checked?1:0);
-  sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);hud=new RedlineHUD($('hudCanvas'));
+  sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);
   selectView('studio');window.redlinePreview={runtime,scene};window.redlineAudio=sound;
   if(params.get('race')==='1')startDrive();
   setInterval(()=>{
@@ -321,9 +326,6 @@ requestAnimationFrame(animate);
     $('lapTime').textContent=clock(race[7]);$('bestLap').textContent=race[9]?clock(race[9]):'—';
     $('checkpoint').textContent=(race[3]+1)+' / '+race[11];$('solidCount').textContent=String(race[10]);
     if(race[4])$('countdown').textContent='Finished';
-    $('hudSpeed').textContent=$('speed').textContent;$('hudLap').textContent='Lap '+race[0]+' / '+race[1]+(race[20]?' · REV':'')+(race[12]>1?' · P'+race[13]:'');
-    $('hudTime').textContent=clock(race[6]);
-    $('hudStatus').textContent=race[4]?'Finished · R to reset':state[11]?'Paused · P to resume':state[12]>0?'Starts in '+state[12].toFixed(1)+' s':race[15]?'Original AI demo':'R reset · P pause';
     $('raceResult').hidden=!race[4]&&!race[5]&&race[14]!==1;
     $('raceResult').textContent=race[4]?(race[5]?'Finished · disqualified':'Finished '+(race[12]>1?'· '+race[13]+'/'+race[12]+' ':'')+'· '+clock(race[6]))+' · R to race again': race[5]?'Protected object hit · disqualified':'Opponent finished · keep racing';
     const fault=runtime.UTF8ToString(runtime._rl_drive_fault());if(fault&&!driveFaultReported){driveFaultReported=true;fail(new Error(fault));}

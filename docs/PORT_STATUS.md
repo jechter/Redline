@@ -1,8 +1,8 @@
 # Port status — racing, effects and depth-correct transparency
 
-Author-directed priority: **restore the original UI and behavior, not redesign them.** See [FIDELITY.md](FIDELITY.md) for the UI source audit and new implementation order. The original HUD/menus are not running yet; the custom browser UI remains prototype scaffolding.
+Author-directed priority: **restore the original UI and behavior, not redesign them.** See [FIDELITY.md](FIDELITY.md) for the UI source audit and new implementation order. Milestone 13 now runs the original in-game UI and removes the redesigned HUD. Original main/selection/options menus are next; the outside sidebar remains a diagnostic launcher.
 
-Current implemented build: **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
+Current implemented build: **Milestone 13** restores original UI drawing and escape interaction (details below). **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
 
 ## Initial preview: working at that milestone
 
@@ -410,3 +410,39 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_ground_effects.cjs
 ### Remaining
 
 No claim of original-Mac visual parity or physical-GPU/cross-browser performance. Per-material lighting colors/specular/environment reflections, original stencil/scenery shadows, night/headlights, advanced intersecting/particle transparency and mark distance-mipmap parity remain incomplete. Next expand stock-track coverage, then multi-opponent grids and horn/turbo/Doppler audio in separately tested milestones.
+
+
+## Milestone 13 — original in-game UI, not a redesigned replacement
+
+### Original source now running
+
+- `rendercar.cpp::RenderGauge/CarRenderPanels` run the original gauge-fit calculation, face/pointer images, redline geometry, needle math, positions, units and gear text. Stock/default units remain **MPH** (not the former prototype's digital km/h dial).
+- `text.cpp` runs original font metrics, glyph layout, inline icons/color formatting, message buffering and fades with `test.font` and the original full-resolution atlas. The former no-op fading-message hook is removed. Portable text formatting is bounded to the existing 512-byte message slots; a format-string hazard is also corrected without changing valid text output.
+- `infodisplay.cpp::GameShowInfo` runs original race/countdown, authored map overview/markers, corner/wrong-way/tow signs, pause, results, dimming and escape displays. The original background-fade function and ordinal helper are compiled from `interfaceutil.cpp`. The original `HandleEscModeInput` selection logic is compiled from `controls.cpp`, not replaced with a new DOM menu.
+- A **narrow 2D GL capture adapter** handles the immediate primitives, matrix/attribute stacks, colors, UVs, sampler settings, original perspective coordinates and supported blend operations. A small WebGL backend plays those captured triangles. This is not a game-wide fixed-function GL emulator. Original 3D car rendering and blocking menu loops remain excluded by explicit guards, while these original UI routines run.
+- Browser adapters provide monotonic display time, actual texture dimensions, pause key labels and escape input delivery. Original escape selection handles Cancel/Retry/Exit; Exit temporarily returns to the diagnostic launcher because the original main menu is not running. Offline network/chat and OS iTunes services remain unavailable, not fabricated as working features.
+
+### Assets and presentation
+
+- Full-resolution UI images, all seven gauge definitions/variants, the font and authored overviews are preloaded/bound by original file reference. Manifest is **v5**: rebuild frontend and assets together. Deployable bundle is ~**92.1 MiB**, with 101 meshes, 171 textures and 46 audio samples; raw package payloads are unchanged.
+- A bounded, timed **offline ImageMagick PICT conversion** replaces placeholders for original legacy images, including `whitediamond.pct`. UI conversion failures stop the build instead of silently substituting white artwork. Decoded channels are preserved; no invented color key or replacement art is used. This requires ImageMagick in addition to Pillow and does not use or ship a Mac SDK. QuickTime-versus-ImageMagick pixel parity is not established.
+- The redesigned `browser/hud.js`, HUD canvas and DOM race overlay are removed, along with in-race prototype title/caption overlays. Racing uses the original default 4:3 proportions rather than rearranging original instruments for narrow layouts. External HTML controls remain explicitly diagnostic until the original main/selection/options menus replace their normal role.
+- Existing renderer/audio approximations from earlier milestones are unchanged and remain provisional. This milestone does **not** claim complete original-game or original-Mac visual parity.
+
+### Verification
+
+Native/ASan/UBSan CTest **14/14**, plus stock UI, vehicle, scenery and AI integrations pass. Native/Node UI fixtures check matrix/strip conversion, original stock gauge choice, glyphs/icons, countdown/race/pause/results text, escape cancellation and no position/velocity/RPM/RNG mutation from rendering. Full native/wasm physics traces and 14 lap/soak fixtures keep the same tolerances.
+
+`tests/browser_original_ui.cjs` checks original texture/font selection across all three cars, no placeholder diamond or missing UI bindings, no redesigned HUD, original pause text, original escape Cancel/Retry/Exit handling, 4:3 mobile layout and zero GL errors. Existing smoke, effects/audio, ground-effects, alpha/depth/lighting, tracks/cache/retry, directions and local-profile browser suites pass. Tests that previously inspected the redesigned DOM HUD now inspect the native UI/diagnostic telemetry instead.
+
+A real-time reverse High Speed AI lap completes in **76.693 s** simulated time with no recovery, displays the original **1st Place / Best Laps / Best Drivers** result presentation, keeps the result clock frozen and resets cleanly. Native controlled display fixtures are separate from that real physical lap; screenshots are development evidence, not original-Mac reference comparisons.
+
+```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_original_ui.cjs
+build/native/ui_runtime_test build/web/assets/runtime.rlbin
+./scripts/test_runtime_wasm.sh
+```
+
+### Next fidelity milestone
+
+Restore the original main menu, car/map selection and options through browser-safe event scheduling using this font/drawing path. The diagnostic launcher is not a substitute for those menus. Replay/network UI, complete original configuration/progression and renderer/audio reference validation remain unfinished.

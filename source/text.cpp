@@ -1,7 +1,13 @@
 //text.cpp
 //texture-based OpenGL font drawing code
 
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include <cstdio>
+#include <cstring>
+#else
 #include <OpenGL/gl.h>
+#endif
 #include <stdio.h>
 #include <stdarg.h>
 #include <math.h>
@@ -21,6 +27,9 @@
 #define kMessageBufferSize 128
 
 #define kMessageSize 512
+#ifdef REDLINE_PORTABLE_UI
+#define vsprintf(buffer,format,args) vsnprintf(buffer,kMessageSize,format,args)
+#endif
 
 //one element of the Message Buffer, which will be drawn to the screen
 //when TextPrintBuffer is called
@@ -178,6 +187,9 @@ float TextWidth(char *str,float size)
 //draws all the messages in the text buffer to the screen
 void TextPrintBuffer(float opacity,int useInstrumentColor)
 {
+#ifdef REDLINE_PORTABLE_UI
+    for(int i=0;i<gMessagePos;i++)if(gMessageBuffer[i].a>0)redline::ui::RecordMessage(gMessageBuffer[i].text);
+#endif
 	gTexturesQualityModifier=-255;
 	int tmpFileError=gFileErrorReporting;
 	gFileErrorReporting=false;
