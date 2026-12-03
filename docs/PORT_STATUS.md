@@ -1,6 +1,6 @@
-# Port status — two-track bidirectional racing
+# Port status — bidirectional racing with local saves
 
-Current: City and High Speed Loop support normal/reverse racing with demand-loaded graphics, original vehicle/scenery physics, lap timing and an optional original-AI opponent/demo. See **Milestone 08** below for direction/lap acceptance coverage and limitations. Earlier sections retain the reports for their respective implementation milestones.
+Current: the two-track normal/reverse race slice now remembers selections and saves eligible personal-best laps locally. See **Milestone 09** below for persistence scope, storage-failure handling and tests. Earlier sections retain the reports for their respective implementation milestones.
 
 ## Working now
 
@@ -293,3 +293,35 @@ REDLINE_TRACK=1 REDLINE_REVERSE=1 NODE_PATH=/usr/local/lib/node_modules node tes
 ### Remaining
 
 Reverse acceptance currently covers the two **loop** tracks, not point-to-point challenges. More tracks, stop-at-finish rules, weather/modes, persistence, original menus/results, replay, browser audio, multi-opponent grids and renderer/reference parity remain. Do not extrapolate these loop tests into restored challenge/progression support.
+
+
+## Milestone 09 — browser-local settings and personal-best laps
+
+The **Local profile** panel shows the personal best for the selected setup and whether saves are persistent or session-only. Car, track, lap count, direction, opponent and human/demo choices survive reload. A reload normally opens the studio; only the explicit `race=1` URL auto-starts. Valid URL choices override saved fields, making shared/debug links predictable.
+
+### Scope and integrity
+
+- Browser-owned version-1 JSON under `redline.browser.profile.v1` is deliberately separate from read-only legacy `config.cfg`. It uses stable car/map filenames, not catalog indexes. Settings are validated against the current catalog; lap choices are limited to the supported one/three options.
+- Personal-best keys include car, map, requested direction and the exact opponent setup. Data-package SHA and a versioned **sim75/automatic** ruleset prevent mixing incompatible builds. Records from a different data/ruleset context are ignored and pruned on the next save. They are **local informational records**, not signed/verified leaderboard results or restored original career/challenge progression.
+- `PortableRecordLapFrames()` reads an integer delta from the original `lapTimes[]` frame stamps. It rejects incomplete/out-of-range laps, AI/non-user control, non-simulation modes and current disqualification. The HUD's rounded floating-point best time is not used as the stored result. JavaScript independently rejects AI/demo and disqualified telemetry and only processes each newly completed lap once.
+- A clean completed lap can save before the race finishes. A later protected-object incident blocks later laps; it does not retroactively invalidate an already completed clean lap. Driver/setup changes restart the race, so AI laps cannot be inherited by switching to human control.
+- Storage exceptions, quota failures and missing browser storage leave settings/bests usable in memory with a **Session only** notice. Invalid JSON, oversized saves and unknown schema versions are left untouched rather than silently overwritten; the user can explicitly clear them. Encoded size/record counts and frame values are bounded. Faster times already in storage are merged before writing, on a best-effort basis rather than a transactional multi-tab guarantee; storage events refresh the local record view without changing an active race's controls/world.
+- **Clear Redline saves** asks for confirmation, pauses around the dialog, deletes only this app's key, and leaves the current race intact. Completed laps already seen at clear time are not immediately re-saved. New eligible laps/settings can create a new save afterward. Local storage is scoped to the browser/origin and can be evicted; no cloud sync/export or durable original config/IDBFS integration is claimed.
+
+### Verification
+
+- Native CTest is now **10/10** with Node available (the profile logic test is optional for native-only systems without Node), plus full native and Node/wasm stock suites. Read-only lap extraction is tested against exact original controlled-rule timestamps, including AI/DQ/non-simulation/incomplete rejection. All physical AI/test-controller lap fixtures are ineligible for human PBs.
+- Standalone `tests/profile_test.cjs` covers normalized preferences/reload, exact-frame best selection, setup/data/ruleset separation, invalid values, AI/demo/DQ exclusion, unknown/corrupt/oversized saves, denied/quota storage, merging faster times and clearing only the app's key.
+- `tests/browser_profile.cjs` checks actual UI selections/reload, URL precedence, profile display, improvement/slower-lap behavior, clear-without-replay, and denied/quota/corrupt storage while the app stays usable. Its positive capture/exclusion cases use **controlled read-only telemetry fixtures**, not a claim of driving a human lap. Actual native timestamp access/eligibility is tested separately; real AI full-lap browser acceptance also checks that no personal record is written.
+- Existing native/wasm physics, road, scenery, reverse, cache/retry and browser smoke suites remain regression gates. Clang 19 ASan/UBSan covers the expanded native lap-accessor/scene and AI integrations. No force equations, 75 Hz timing, renderer transparency or wheel transforms changed.
+
+Reproduce with the existing build/wasm scripts and:
+
+```sh
+node tests/profile_test.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_profile.cjs
+```
+
+### Remaining
+
+This saves only the current browser race slice. Original menus/results, progression, arbitrary settings/add-ons, replay, audio, more tracks/modes/opponents, original config-file persistence and renderer/reference parity remain unported. Keep the deferred whole-renderer tire cutout/depth work unchanged.

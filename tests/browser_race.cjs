@@ -16,6 +16,8 @@ const {chromium}=require('playwright');
     assert.equal(result.race[4],1);assert.equal(result.race[2],1);assert.equal(result.race[19],0);
     assert.ok(result.race[6]>50&&result.race[6]<160);
     assert.match(await page.locator('#raceResult').innerText(),/Finished/);
+    assert.equal(await page.locator('#personalBest').innerText(),'—');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(RedlineProfile.KEY)).records.length),0);
     assert.equal(await page.locator('#countdown').innerText(),'Finished');
     const frame=await page.evaluate(()=>{let p=redlinePreview.runtime._rl_drive_state()/4;return redlinePreview.runtime.HEAPF32[p+6];});
     await page.waitForTimeout(500);

@@ -61,6 +61,7 @@ void race(bool trace){
     PortableStartVehicle("500gt.car","city2.mapinfo",12345,1);
     auto* p=static_cast<tCarPhysics*>(PortableVehicle()->physics);
     assert(p->lapCount==0&&p->checkPoint==0&&!PortableVehicleRace().finished);
+    assert(!PortableRecordLapFrames(0)&&!PortableRecordLapFrames(1));
     auto behind=p->position;
     gFrameCount=374;LapCheck();assert(p->checkPoint==0);
     // Original checkpoint geometry covers the road's span without integer
@@ -88,6 +89,13 @@ void race(bool trace){
     PortableVehicleTick();
     auto r=PortableVehicleRace();assert(r.finished&&r.completed==1&&r.lap==1&&r.target==1&&r.last==64&&r.best==64);
     assert(r.current==r.last);
+    assert(PortableRecordLapFrames(1)==4800&&!PortableRecordLapFrames(2)&&!PortableRecordLapFrames(-1));
+    auto startFrame=p->lapTimes[0],endFrame=p->lapTimes[1];
+    p->lapTimes[0]=-1;assert(!PortableRecordLapFrames(1));p->lapTimes[0]=startFrame;
+    p->lapTimes[1]=gFrameCount+1;assert(!PortableRecordLapFrames(1));p->lapTimes[1]=endFrame;
+    gDisqualified=1;assert(!PortableRecordLapFrames(1));gDisqualified=0;
+    auto* player=PortableVehicle();player->controlType=kControlTypeAIInput;assert(!PortableRecordLapFrames(1));player->controlType=kControlTypeUserInput;
+    gGameInfo->arcade=kGameModeArcade;assert(!PortableRecordLapFrames(1));gGameInfo->arcade=kGameModeSim;
     assert(p->finishTime==5200&&std::abs(r.elapsed-float(5200-375)/75)<1e-5f);
     auto pos=PortableVehicle()->pos;int frame=gFrameCount;
     PortableSetVehicleInput({true});for(int i=0;i<100;i++)PortableVehicleTick();

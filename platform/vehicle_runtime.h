@@ -22,3 +22,6 @@ int PortablePlayerCount();
 // Indexed by original map object, including environment-filtered null slots.
 tGameEntity* PortableMapEntity(int index);
 int PortableSolidCount();
+
+// Exact original lap-frame delta; zero unless eligible for a human local PB.
+int PortableRecordLapFrames(int completedLap);

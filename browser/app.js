@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
-let switchingTrack=false, ensureTrack=null;
+let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -37,6 +37,45 @@ function withBytes(data, fn) {
   if(!ptr)throw new Error('WebAssembly memory allocation failed');
   try {runtime.HEAPU8.set(new Uint8Array(data),ptr);return fn(ptr);} finally {runtime._free(ptr);}
 }
+function currentSettings(){
+  const opponent=Number($('opponent').value);
+  return {car:scene.cars[car].source,track:scene.tracks[track].source,laps:Number($('laps').value),
+    reverse:$('direction').value==='1',demo:$('driver').value==='1',opponent:scene.cars[opponent]?.source??null};
+}
+function updateProfilePanel(){
+  if(!localProfile||!scene)return;
+  const selected=currentSettings(),best=localProfile.best(selected);
+  $('personalBestScope').textContent=scene.track.name+' · '+scene.cars[car].name+' · '+(selected.reverse?'Reverse':'Normal')+' · '+(selected.opponent?'Opponent setup':'Solo');
+  $('personalBest').textContent=best?RedlineProfile.formatFrames(best.frames):'—';
+  const notices={ready:'Local saving ready',saved:'Saved on this browser',unavailable:'Session only · browser storage unavailable',
+    incompatible:'Session only · incompatible/corrupt save left untouched',cleared:'Local saves cleared · current race unchanged',
+    'clear-failed':'Session cleared · stored data could not be removed'};
+  $('saveStatus').textContent=notices[localProfile.status];
+}
+function saveSelections(){if(localProfile){localProfile.setSettings(currentSettings());updateProfilePanel();}}
+function skipPastLaps(){
+  const ptr=runtime?._rl_race_state();if(lapCapture&&ptr)lapCapture.seen=Math.max(0,Math.floor(runtime.HEAPF32[ptr/4+2]));
+}
+function captureLaps(race){
+  if(!localProfile||!lapCapture||!Number.isInteger(race[2])||race[2]<lapCapture.seen||race[2]>100||!Number.isInteger(race[1])||race[2]>race[1])return;
+  let changed=false;
+  for(let lap=lapCapture.seen+1;lap<=race[2];lap++){
+    const frames=runtime._rl_record_lap_frames(lap);
+    if(localProfile.recordLap(lapCapture.settings,frames,{ai:race[15]!==0,disqualified:race[5]!==0}))changed=true;
+  }
+  lapCapture.seen=race[2];if(changed)updateProfilePanel();
+}
+$('clearSaves').onclick=()=>{
+  if(!localProfile)return;
+  const wasPaused=view!=='drive'||Boolean(driveState()?.[11]);if(view==='drive')pauseDrive(true);
+  if(confirm('Clear Redline settings and personal-best laps on this browser? The current race will continue.')){
+    localProfile.clear();skipPastLaps();updateProfilePanel();
+  }
+  if(view==='drive'&&!wasPaused&&!document.hidden)pauseDrive(false);
+};
+window.addEventListener('storage',event=>{
+  if(localProfile&&(event.key===RedlineProfile.KEY||event.key===null)){localProfile.reload();if(event.newValue===null)skipPastLaps();updateProfilePanel();}
+});
 function camera() {
   runtime._rl_camera(view==='drive'?101:view==='city'?100:car,yaw,pitch,distance,...target);
 }
@@ -65,10 +104,11 @@ function selectView(next) {
   $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
   if(view==='city')updateProbe(false);
+  updateProfilePanel();
 }
 $('studio').onclick=()=>{if(!switchingTrack)selectView('studio');};$('city').onclick=()=>{if(!switchingTrack)selectView('city');};
 $('track').onchange=()=>switchTrack(Number($('track').value));
-$('car').onchange=()=>{car=Number($('car').value);if(view==='drive')startDrive();else selectView('studio');};
+$('car').onchange=()=>{car=Number($('car').value);if(view==='drive')startDrive();else{selectView('studio');saveSelections();}};
 $('reset').onclick=reset;$('rotate').onclick=()=>{auto=!auto;$('rotate').setAttribute('aria-pressed',String(auto));};
 function updateProbe(focus) {
   const sample=Number($('probe').value),ptr=runtime._rl_road_probe(sample);
@@ -94,11 +134,12 @@ function startDrive(){
   if(switchingTrack)return;
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
   if(!runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
+  lapCapture={settings:currentSettings(),seen:0};saveSelections();
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
   if(document.hidden)pauseDrive(true);
 }
 function trackControls(busy){
-  for(const id of ['track','studio','city','drive','car','laps','direction','opponent','driver','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
+  for(const id of ['track','studio','city','drive','car','laps','direction','opponent','driver','clearSaves','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
   for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=busy||(view==='drive'&&$('driver').value==='1');
   if(!busy){$('car').disabled=view==='city';$('rotate').disabled=view==='drive';}
 }
@@ -124,14 +165,14 @@ async function switchTrack(next){
   }finally{
     switchingTrack=false;trackControls(false);$('progress').hidden=true;$('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   }
-  if(committed){if(previousView==='drive')startDrive();else selectView(previousView);}
+  if(committed){if(previousView==='drive')startDrive();else{selectView(previousView);saveSelections();}}
   else{
     $('status').textContent='Track unchanged · select again to retry';
     if(previousView==='drive'&&!wasPaused&&!document.hidden&&document.hasFocus())pauseDrive(false);
   }
 }
 $('drive').onclick=startDrive;$('restartDrive').onclick=startDrive;
-for(const id of ['laps','direction','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();};
+for(const id of ['laps','direction','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();else saveSelections();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 window.addEventListener('keydown',event=>{
   if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
@@ -176,7 +217,15 @@ requestAnimationFrame(animate);
   scene=await response.json();if(scene.version!==3)throw new Error('Unsupported asset bundle version');
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==runtime.UTF8ToString(runtime._rl_track_source(i))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   const params=new URLSearchParams(location.search);
-  const requested=Number(params.get('track')??0);track=Number.isInteger(requested)&&scene.tracks[requested]?requested:0;
+  localProfile=new RedlineProfile.Profile(scene);const startup={...localProfile.settings};
+  for(const [key,items] of [['track',scene.tracks],['car',scene.cars]])if(params.has(key)){
+    const index=Number(params.get(key));if(Number.isInteger(index)&&items[index])startup[key]=items[index].source;
+  }
+  if(params.has('opponent')){const index=Number(params.get('opponent'));if(index===-1)startup.opponent=null;else if(Number.isInteger(index)&&scene.cars[index])startup.opponent=scene.cars[index].source;}
+  if(['0','1'].includes(params.get('reverse')))startup.reverse=params.get('reverse')==='1';
+  if(['0','1'].includes(params.get('demo')))startup.demo=params.get('demo')==='1';
+  if(['1','3'].includes(params.get('laps')))startup.laps=Number(params.get('laps'));
+  track=scene.tracks.findIndex(t=>t.source===startup.track);car=scene.cars.findIndex(c=>c.source===startup.car);
   scene.track=scene.tracks[track];
   scene.tracks.forEach((t,i)=>$('track').add(new Option(t.name,String(i))));$('track').value=String(track);
   total=1;const runtimeData=await fetchFile('assets/runtime.rlbin');
@@ -232,14 +281,13 @@ requestAnimationFrame(animate);
   await uploadObjects(scene.cars.flatMap(c=>c.objects));
   scene.cars.forEach((c,i)=>instances(c.objects,i));await ensureTrack(track);
   for(const [i,c] of scene.cars.entries()) {$('car').add(new Option(c.name,String(i)));$('opponent').add(new Option('AI · '+c.name,String(i)));}
+  $('car').value=String(car);$('laps').value=String(startup.laps);$('direction').value=startup.reverse?'1':'0';$('driver').value=startup.demo?'1':'0';
+  $('opponent').value=String(scene.cars.findIndex(c=>c.source===startup.opponent));
   for(const id of ['studio','city','drive','car','track','reset','rotate'])$(id).disabled=false;
   $('checked').textContent=Object.values(scene.validation).reduce((a,b)=>a+b,0).toLocaleString();
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   selectView('studio');window.redlinePreview={runtime,scene};
-  if(['-1','0','1','2'].includes(params.get('opponent')))$('opponent').value=params.get('opponent');
-  if(params.get('demo')==='1')$('driver').value='1';
-  if(params.get('reverse')==='1')$('direction').value='1';
   if(params.get('race')==='1')startDrive();
   setInterval(()=>{
     if(view!=='drive')return;const state=driveState();if(!state)return;window.redlineDrive=state;
@@ -248,6 +296,7 @@ requestAnimationFrame(animate);
     $('wheelContacts').textContent=Math.round(state[7])+' / 4';$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
     const racePtr=runtime._rl_race_state()/4;
     const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+21));window.redlineRace=race;
+    captureLaps(race);
     const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
     $('racePosition').textContent=race[13]+' / '+race[12];
     $('opponentState').textContent=race[12]<2?'None':race[17]?'Finished':Math.round(race[16])+' km/h · lap '+race[18];

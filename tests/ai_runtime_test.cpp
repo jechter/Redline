@@ -88,6 +88,7 @@ int fullLap(const char* name,bool fullSimulation,int laps,bool trace,const char*
     if(passes!=laps*kNumCheckPoints+1||PortableRoadRecoveryCount()||largestStep>=2)std::fprintf(stderr,"Lap diagnostics %s sim%d laps%d passes%d recoveries%u largestStep%g\n",name,fullSimulation,laps,passes,PortableRoadRecoveryCount(),largestStep);
     assert(r.finished&&r.completed==laps&&r.last>0&&r.best>0&&r.winner==0);
     assert(passes==laps*kNumCheckPoints+1&&PortableRoadRecoveryCount()==0&&largestStep<2);
+    assert(!PortableRecordLapFrames(1)); // AI and test-controller laps are not human PBs.
     int finish=p.finishTime;auto pos=car->pos;int frame=gFrameCount;
     for(int i=0;i<100;i++)PortableVehicleTick();assert(frame==gFrameCount&&sqr(car->pos-pos)==0);
     if(trace)std::printf("LAP|%s-%s-%s-%s-%d|%d|%.9g|%.9g|%.9g|%u\n",map,reverse?"reverse":"normal",name,fullSimulation?"simulation":"original-ai",laps,finish,r.elapsed,r.last,largestStep,PortableRoadRecoveryCount());

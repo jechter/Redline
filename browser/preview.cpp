@@ -199,6 +199,7 @@ EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
     float v[]={e->pos.x,e->pos.y,e->pos.z,(~e->velo)*3.6f,p->rpm,float(p->gear),float(gFrameCount),float(contact),p->brake,p->throttle,p->steering,float(drivePaused),std::max(0.f,float(kStartGameDelaySeconds)-float(gFrameCount)/float(kFPS)),float(driveClock.droppedSeconds())};
     std::copy(v,v+14,driveResult);return driveResult;
 }
+EMSCRIPTEN_KEEPALIVE int rl_record_lap_frames(int lap){return PortableRecordLapFrames(lap);}
 EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
     if(!PortableVehicle())return nullptr;auto r=PortableVehicleRace();
     auto* opponent=PortableRaceCar(1);auto other=PortableVehicleRace(1);

@@ -4,7 +4,7 @@ Original Redline sources, with a work-in-progress browser port. **The current bu
 
 ## Build the browser preview
 
-Requirements: Git LFS, CMake 3.16+, a C++17 compiler, Python 3.10+, Pillow, and Emscripten. Tested here with Emscripten **3.1.69**, Clang 19/21, CMake 4.2.3 and Pillow 12.1.1 on Linux ARM64. No Mac SDKs are needed. Emscripten must be on your PATH (`emcmake` and `em++`).
+Requirements: Git LFS, CMake 3.16+, a C++17 compiler, Python 3.10+, Pillow, Node.js (included with typical Emscripten SDK setups), and Emscripten. Tested here with Emscripten **3.1.69**, Clang 19/21, CMake 4.2.3 and Pillow 12.1.1 on Linux ARM64. No Mac SDKs are needed. Emscripten must be on your PATH (`emcmake` and `em++`).
 
 ```sh
 git lfs install
@@ -20,6 +20,8 @@ python3 -m http.server 8080 --directory build/web
 Open <http://localhost:8080>. Choose a **Track**, then click **Start race** to drive the selected car. Choose **Direction → Normal/Reverse** and one or three laps; the session displays lap/race times and freezes on finish. Choose an **Opponent** to race another car, or **Driver → Watch original AI demo** to spectate. Changing these settings restarts the session. Reverse mode changes the course direction, not the controls or the car’s gears, and uses the same cached graphics. AI cars retain the original assisted AI physics; your manually driven car keeps full simulation. Hold **W/↑** for gas, **S/↓** for brake/reverse, **A/D or ←/→** to steer, and **Space** for the handbrake. **R** resets; **P** pauses. The original **5-second starting delay** is retained, and gears are automatic. Touch buttons are also available.
 
 Car studio/track inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the track inspector, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. Track geometry/textures load on demand and share a page-local GPU cache. City-first startup fetches ~42.4 MiB of assets; visiting both tracks fetches ~71.1 MiB cumulatively instead of the full 214 MB package. Asset generation remains an offline build step. Changing tracks restarts a running race; failed downloads retain the prior track and can be retried.
+
+Race choices and clean manual personal-best laps are saved locally on this browser/origin. Times are separated by car, track, direction and opponent setup; AI demos do not qualify. The **Local profile** panel reports storage failures and can clear only Redline’s saves. This is not a verified leaderboard or restored original progression. Explicit URL choices override saved settings; reloading without `race=1` returns to the studio rather than automatically driving.
 
 In AgentsInTheCloud, start the HTTP server in a tmux session and open port 8080 in a Browser view. Serve **only `build/web`**, not the repository or private SDK/reference directories.
 
@@ -39,7 +41,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: new WebGL renderer and prototype driving/inspection UI.
-- Local-race limitations: one optional AI opponent, three cars and two tracks in the browser UI; no audio, replay, persistent records or full rendering parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Local-race limitations: one optional AI opponent, three cars and two tracks in the browser UI; no audio, replay, original progression or full rendering parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.
@@ -55,6 +57,8 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_smoke.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_tracks.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_directions.cjs
+node tests/profile_test.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_profile.cjs
 # Extended real-time AI full-lap/finish/reset acceptance (~85 seconds):
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_race.cjs
 # The same real-time acceptance on High Speed Loop:

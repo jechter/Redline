@@ -193,3 +193,12 @@ VehicleRaceStats PortableVehicleRace(int player){
     if(r.finished)r.current=r.last;
     return r;
 }
+
+int PortableRecordLapFrames(int lap){
+    auto* e=PortableVehicle();
+    if(!e||!gGameInfo||gDisqualified||gGameInfo->arcade!=kGameModeSim||e->controlType!=kControlTypeUserInput)return 0;
+    auto& p=*static_cast<tCarPhysics*>(e->physics);
+    if(lap<1||lap>kMaxLaps||lap>gGameInfo->numLaps||lap>=p.lapCount)return 0;
+    int start=p.lapTimes[lap-1],end=p.lapTimes[lap];
+    return start>=0&&end>start&&end<=gFrameCount?end-start:0;
+}
