@@ -73,6 +73,12 @@ int main(int argc,char** argv){
             last=3;RoadGetYValue(Vector(6,3+35*slope,35),&last,&normal,&surface,&bump);near(normal.y,0);
         }
         assert(RoadGetRoadSegment(Vector(10000,1,10000),0)==-1);
+        for(int cached:{-1,INT32_MAX,0,5}){
+            float side=0,speed=0;int index=cached;
+            auto point=RoadGetNextWaypoint(Vector(10000,1,10000),&index,&side,&speed,15);
+            assert(index>=0&&index<12&&std::isfinite(point.x)&&std::isfinite(point.y)&&std::isfinite(point.z)&&std::isfinite(speed));
+            float lo=0,hi=0;RoadGetWayPointData(cached,50,&lo,&hi,&speed);assert(std::isfinite(lo)&&std::isfinite(hi)&&std::isfinite(speed));
+        }
         assert(!std::memcmp(before.data(),FileGetDataPtr(gMapInfo->road),before.size()));
         PortableUnmountAssets();assert(gMapInfo==nullptr&&gRoadTypes==nullptr);
     }

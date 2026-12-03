@@ -38,7 +38,7 @@ function camera() {
   runtime._rl_camera(view==='drive'?101:view==='city'?100:car,yaw,pitch,distance,...target);
 }
 function reset() {
-  if(view==='drive') {yaw=0;pitch=.25;distance=11;target=[0,0,0];}
+  if(view==='drive') {yaw=0;pitch=.25;distance=$('opponent').value==='-1'?11:16;target=[0,0,0];}
   else if(view==='city') {yaw=.85;pitch=.6;distance=850;target=[-15,0,-115];}
   else {yaw=.7;pitch=.25;distance=7;target=[0,.65,0];}
   camera();
@@ -51,11 +51,12 @@ function selectView(next) {
   $('car').disabled=view==='city';
   $('rotate').disabled=view==='drive';
   $('driving').hidden=view!=='drive';
-  $('caption').textContent=view==='drive'?'W/A/S/D · Space handbrake · R reset · P pause · Drag camera':'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
+  for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=view==='drive'&&$('driver').value==='1';
+  $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   $('contact').hidden=view!=='city';
-  $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+' · solo race':scene.cars[car].name;
+  $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+($('driver').value==='1'?' · AI demo':$('opponent').value==='-1'?' · solo race':' · race'):scene.cars[car].name;
   $('sceneLabel').textContent=view==='city'?'Original track geometry':view==='drive'?'Original physics · 75 Hz':'Original vehicle geometry';
-  $('status').textContent=view==='drive'?'Solo race · original physics + map entities':'Ready · Original assets / WASM renderer';
+  $('status').textContent=view==='drive'?'Original physics · AI + scenery + race rules':'Ready · Original assets / WASM renderer';
   $('mass').textContent=Math.round(runtime._rl_car_value(car,0)).toLocaleString()+' kg';
   $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
@@ -86,11 +87,11 @@ function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(
 function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 function startDrive(){
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
-  if(!runtime._rl_drive_start(car,Number($('laps').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
+  if(!runtime._rl_race_start(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
 }
 $('drive').onclick=startDrive;$('restartDrive').onclick=startDrive;
-$('laps').onchange=()=>{if(view==='drive')startDrive();};
+for(const id of ['laps','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 window.addEventListener('keydown',event=>{
   if(view!=='drive'||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
@@ -170,27 +171,32 @@ requestAnimationFrame(animate);
     }
   }
   scene.cars.forEach((c,i)=>instances(c.objects,i));instances(scene.track.objects,100);
-  for(const [i,c] of scene.cars.entries()) {const option=new Option(c.name,String(i));$('car').add(option);}
+  for(const [i,c] of scene.cars.entries()) {$('car').add(new Option(c.name,String(i)));$('opponent').add(new Option('AI · '+c.name,String(i)));}
   for(const id of ['studio','city','drive','car','reset','rotate'])$(id).disabled=false;
   $('checked').textContent=Object.values(scene.validation).reduce((a,b)=>a+b,0).toLocaleString();
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   selectView('studio');window.redlinePreview={runtime,scene};
-  if(new URLSearchParams(location.search).get('race')==='1')startDrive();
+  const params=new URLSearchParams(location.search);
+  if(['-1','0','1','2'].includes(params.get('opponent')))$('opponent').value=params.get('opponent');
+  if(params.get('demo')==='1')$('driver').value='1';
+  if(params.get('race')==='1')startDrive();
   setInterval(()=>{
     if(view!=='drive')return;const state=driveState();if(!state)return;window.redlineDrive=state;
     $('speed').textContent=Math.round(state[3])+' km/h';$('rpm').textContent=Math.round(state[4]).toLocaleString()+' rpm';
     $('gear').textContent=state[5]===0?'N':state[5]===-1?'R':String(Math.round(state[5]));
     $('wheelContacts').textContent=Math.round(state[7])+' / 4';$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
     const racePtr=runtime._rl_race_state()/4;
-    const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+12));window.redlineRace=race;
+    const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+20));window.redlineRace=race;
     const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
+    $('racePosition').textContent=race[13]+' / '+race[12];
+    $('opponentState').textContent=race[12]<2?'None':race[17]?'Finished':Math.round(race[16])+' km/h · lap '+race[18];
     $('lap').textContent=race[0]+' / '+race[1];$('raceTime').textContent=clock(race[6]);
     $('lapTime').textContent=clock(race[7]);$('bestLap').textContent=race[9]?clock(race[9]):'—';
     $('checkpoint').textContent=(race[3]+1)+' / '+race[11];$('solidCount').textContent=String(race[10]);
     if(race[4])$('countdown').textContent='Finished';
-    $('raceResult').hidden=!race[4]&&!race[5];
-    $('raceResult').textContent=race[4]?(race[5]?'Finished · disqualified':'Race finished · '+clock(race[6]))+' · R to race again': 'Protected object hit · disqualified';
+    $('raceResult').hidden=!race[4]&&!race[5]&&race[14]!==1;
+    $('raceResult').textContent=race[4]?(race[5]?'Finished · disqualified':'Finished '+(race[12]>1?'· '+race[13]+'/'+race[12]+' ':'')+'· '+clock(race[6]))+' · R to race again': race[5]?'Protected object hit · disqualified':'Opponent finished · keep racing';
     const fault=runtime.UTF8ToString(runtime._rl_drive_fault());if(fault&&!driveFaultReported){driveFaultReported=true;fail(new Error(fault));}
   },100);
   let last=runtime._rl_frames(),stamp=performance.now();

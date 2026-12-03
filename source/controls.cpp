@@ -433,8 +433,35 @@ void ControlEntityUserInput(tGameEntity *entity)
 	}else gLightPress=false;	
 }
 
-#ifndef REDLINE_VEHICLE_LAB
 void ControlEntityAIInput(tGameEntity *entity);
+
+// Shared original input dispatch, without the blocking platform/menu input.
+void ControlEntities()
+{
+	if(!gPaused&&!gReplay)
+	{
+		tGameEntity *entity=(tGameEntity*)gFirstEntity->next;
+		while(entity!=gFirstEntity)
+		{
+			if(entity->physicsMachine==kPhysicsLocal)
+			{
+				switch(entity->controlType)
+				{
+					case kControlTypeUserInput:
+						ControlEntityUserInput(entity);
+						break;
+					case kControlTypeAIInput:
+						ControlEntityAIInput(entity);
+						break;
+				}
+			}
+			entity=(tGameEntity*)entity->next;
+		}
+	}
+
+}
+
+#ifndef REDLINE_VEHICLE_LAB
 
 extern float gEscDisplay;
 
@@ -664,26 +691,7 @@ void HandleGameInput()
 
 void ControlFrame()
 {	
-	if(!gPaused&&!gReplay)
-	{
-		tGameEntity *entity=(tGameEntity*)gFirstEntity->next;
-		while(entity!=gFirstEntity)
-		{
-			if(entity->physicsMachine==kPhysicsLocal)
-			{
-				switch(entity->controlType)
-				{
-					case kControlTypeUserInput:
-						ControlEntityUserInput(entity);
-						break;
-					case kControlTypeAIInput:
-						ControlEntityAIInput(entity);
-						break;					
-				}
-			}
-			entity=(tGameEntity*)entity->next;
-		}
-	}
+	ControlEntities();
 
 	if(!gInputEscMode)
 		HandleGameInput();

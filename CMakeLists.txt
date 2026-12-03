@@ -15,7 +15,7 @@ endif()
 set(REDLINE_CORE_SOURCES
     source/fileio.cpp source/parser.cpp source/vectors.cpp source/roads.cpp
     source/environment.cpp source/gameinitexit.cpp source/gameframe.cpp source/carphysics.cpp source/tire.cpp source/controls.cpp
-    source/collision.cpp source/random.cpp source/entities.cpp
+    source/ai.cpp source/collision.cpp source/random.cpp source/entities.cpp
     platform/runtime_assets.cpp platform/road_runtime.cpp
     platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp)
 add_library(redline_definitions STATIC ${REDLINE_CORE_SOURCES})
@@ -35,7 +35,7 @@ if(EMSCRIPTEN)
         "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']" -sDISABLE_EXCEPTION_CATCHING=0 -sENVIRONMENT=web)
     option(REDLINE_BUILD_WASM_TESTS "Build Node wasm integration tests" OFF)
     if(REDLINE_BUILD_WASM_TESTS)
-        foreach(TEST runtime_assets road_runtime vehicle_runtime scene_session)
+        foreach(TEST runtime_assets road_runtime vehicle_runtime scene_session ai_runtime)
             add_executable(${TEST}_node tests/${TEST}_test.cpp)
             target_link_libraries(${TEST}_node PRIVATE redline_definitions)
             target_compile_options(${TEST}_node PRIVATE -UNDEBUG -fexceptions -ffp-contract=off)
@@ -51,6 +51,10 @@ if(EMSCRIPTEN)
 else()
     enable_testing()
     add_subdirectory(tools/asset)
+    add_executable(ai_runtime_test tests/ai_runtime_test.cpp)
+    target_link_libraries(ai_runtime_test PRIVATE redline_definitions)
+    target_compile_options(ai_runtime_test PRIVATE -UNDEBUG)
+    add_test(NAME ai_runtime COMMAND ai_runtime_test)
     add_executable(scene_session_test tests/scene_session_test.cpp)
     target_link_libraries(scene_session_test PRIVATE redline_definitions)
     target_compile_options(scene_session_test PRIVATE -UNDEBUG)

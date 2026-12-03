@@ -20,6 +20,7 @@ struct Cache {
 };
 std::map<int,std::unique_ptr<Cache>> cache;
 tGameInfo worldInfo{};
+unsigned recoveries=0;
 void check(bool valid,const char* why){if(!valid)throw std::runtime_error(why);}
 uint32_t be32(const uint8_t* p){return uint32_t(p[0])<<24|uint32_t(p[1])<<16|uint32_t(p[2])<<8|p[3];}
 float beFloat(const uint8_t* p){uint32_t bits=be32(p);float n;std::memcpy(&n,&bits,4);return n;}
@@ -91,7 +92,7 @@ void CompileRoadPoints(int id){
 }
 void PortableResetRoadRuntime(){
     if(gFileTable)for(auto& [id,c]:cache)if(id<gFileTableSize&&gFileTable[id].parsedData==c->mesh){gFileTable[id].parsed=false;gFileTable[id].parsedData=nullptr;}
-    cache.clear();gEnvironment=nullptr;gMapInfo=nullptr;gGameInfo=nullptr;gRoadTypes=nullptr;gSurfaceTypes=nullptr;
+    cache.clear();recoveries=0;gEnvironment=nullptr;gMapInfo=nullptr;gGameInfo=nullptr;gRoadTypes=nullptr;gSurfaceTypes=nullptr;
     for(auto& c:gCarEntities)c=nullptr;gNumCornerSigns=0;worldInfo={};
 }
 void PortableOpenRoadWorld(const char* mapName,const char* environmentName){
@@ -107,3 +108,7 @@ void PortableOpenRoadWorld(const char* mapName,const char* environmentName){
     catch(...){gMapInfo=previousMap;gRoadTypes=previousTypes;gSurfaceTypes=previousSurfaces;gGameInfo=previousGame;worldInfo=previousInfo;gEnvironment=previousEnvironment;throw;}
 }
 int PortableRoadSegmentCount(){return gMapInfo?PortableRoadData(gMapInfo->road)->roadSize-1:0;}
+
+unsigned PortableRoadRecoveryCount(){return recoveries;}
+void PortableResetRoadRecoveries(){recoveries=0;}
+void PortableRecordRoadRecovery(){++recoveries;}

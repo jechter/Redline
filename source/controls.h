@@ -79,6 +79,7 @@ extern char gGameChatMessage[];
 extern int gGameChatMessageSize;
 
 void ControlFrame();
+void ControlEntities();
 void ControlInit();
 void ControlExit();
 int GetButtonInput(int id);

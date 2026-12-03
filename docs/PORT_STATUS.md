@@ -1,6 +1,6 @@
-# Port status — early solo race
+# Port status — early local race
 
-Current: the three stock preview cars have original vehicle/scenery physics and solo checkpoint/lap timing. See **Milestone 05** below for scope and tests. Earlier sections retain the reports for their respective implementation milestones.
+Current: the three stock preview cars have original vehicle/scenery physics, lap timing and an optional original-AI opponent/demo. See **Milestone 06** below for full-lap acceptance coverage and limitations. Earlier sections retain the reports for their respective implementation milestones.
 
 ## Working now
 
@@ -193,3 +193,37 @@ Reproduce using `./scripts/build_web.sh`, `./scripts/test_runtime_wasm.sh` and `
 ### Next
 
 Complete full-lap/longer-session acceptance, then bring up the original AI/opponent control path and car-to-car fixtures. Map/car/environment selection, weather/modes, persistence, original menus, audio, replay and full rendering fidelity remain unported. Do not treat the current solo finish panel as completion of the full M3/M4 roadmap gates.
+
+
+## Milestone 06 — original AI opponent, car impacts and full-lap acceptance
+
+The race panel now offers **Opponent → AI Mustang/Mini/Diablo** and **Driver → Watch original AI demo**. Solo practice remains the default. One optional opponent can use the same car model as the player; both render as separate instances with their own wheel/pose state. Position and opponent speed/lap/finish are shown. An opponent winning no longer freezes an unfinished player: the player can continue to finish, then reset.
+
+### Engine and ownership
+
+- `source/ai.cpp` is compiled unchanged: original waypoint steering, throttle/brake/slip control, gear/clutch handling, power/route cycles, collision prediction, overtaking and stuck recovery. The entity-input dispatch was extracted unchanged from `ControlFrame()` into `ControlEntities()`; menu/platform input remains excluded.
+- **AI retains its original assisted `CarPhysicsEntitySimple()` path. Human-controlled cars retain `CarPhysicsEntitySimulation()`**. There is no global arcade-mode switch or new substitute vehicle model. AI power assistance and original recovery remain enabled, rather than silently making the AI behave like a human simulation car.
+- The portable owner now creates one/two separately allocated car entities and deeply clones each mutable definition array. Grid stagger, lane, start direction and initial overtake/lap rules mirror `InitCars()`, including reverse point-to-point spawn selection. Parser/raw caches remain separate and unmodified by per-car add-ons. Deterministic AI cycles use the portable seeded generator, not a promise of original Mac random/replay identity.
+- Race state uses actual per-car finish frames for winner/result order; the first finisher still sets original `gRaceFinished`, while the wrapper freezes the local session only when the viewed player finishes. AI demo watches the actual original-AI entity, not an on-rails animation.
+- GPU meshes/textures are shared, but race draw records are instanced per actor and removed on restart/inspection. Same-model races are tested explicitly; no wheel transform or deferred alpha/depth workaround was introduced.
+
+### Safety corrections exposed by multiple cars
+
+- The original car/car separation loop could never terminate for identical centers or sub-ULP movement. Ordinary impacts retain the old exponential separation and impulses. Only stalled separation gets a representable horizontal seed offset; a 1,024-iteration ceiling fails explicitly instead of hanging the browser. Tests cover overlap, coincident centers and tiny offsets at world coordinate 1,000.
+- Off-road AI waypoint queries could store segment `-1`, then read converted geometry at that negative index before a later clamp. Portable queries now retain a valid cached segment (or zero when invalid); overtaking lookahead likewise bounds its starting index. These are safety fallbacks for formerly undefined queries, not a rewritten navigation algorithm.
+- Successful original `RoadCenterCar()` calls are counted for acceptance diagnostics, so test laps cannot silently pass by recovery teleporting around problems.
+
+### Verification and measured scope
+
+- Native CTest **9/9**, stock integration and Node/wasm suites pass. Clang 19 ASan/UBSan with leak checking passes the full AI, vehicle, scene/session and road integrations.
+- Full original-AI laps complete for **all three cars**. Separately, each car completes a full lap through **full simulation physics** using test-side original-AI control generation, normalized steering/clutch, a 65% throttle ceiling and a 20 m/s test speed limiter. These conservative controller limits are **only in the test executable**, not runtime physics or browser driving. No positions/velocities are assigned to follow the road. Every gate transition must be ordered, poses remain finite/in track-height bounds, and no recovery calls occur.
+- A **three-lap Mini full-simulation run (~362.6 seconds of race time)** has an exactly repeated finish frame after reset within each target. All laps have zero recovery calls and sub-2 m per-tick displacement, guarding against teleport/snap-through acceptance. This expands coverage beyond the previous controlled-position lap-rule fixtures; it does not replace human handling or original Mac comparisons.
+- Two-car stock box impacts run through collision dispatch; tests check separation, velocity transfer and independent mutable car arrays. An actual two-AI same-model duel completes. Another test lets the AI finish while the player waits, verifies continued ticking, then uses controlled checkpoint positions to test the late player's finish/result ordering. Invalid-opponent startup frees the partially constructed session.
+- Existing **45 solo snapshots remain exactly unchanged within the native build** across this refactor; native/wasm position difference remains **0.000122 m** for that original short-input suite. The 20 two-car AI snapshots show up to **0.189484 m** position and **0.099654 m/s** velocity-component difference across native/wasm. AI control thresholds can amplify tiny numeric differences; these are bounded regressions, **not lockstep guarantees**. Seven full-lap/soak fixtures finish on both targets with zero recoveries; observed maximum total-time difference is **0.17334 s** under the current conservative fixtures.
+- Chromium smoke checks AI acceleration, demo/manual switching, same-model draw instances, opponent selection, pause/focus/reset and draw cleanup. A separate **real-time browser run completes an original-AI Mustang lap (79.280 s race time)** without recovery, verifies the finish HUD/frozen clock, then resets. This uses normal browser frame scheduling, not a fast-tick or teleport API.
+
+Reproduce with the existing build/Node scripts, `tests/browser_smoke.cjs`, and extended `tests/browser_race.cjs` (Playwright, about 85 seconds). Native sanitizer integration: `build/sanitized/ai_runtime_test build/web/assets/runtime.rlbin`.
+
+### Remaining
+
+Browser race selection is still limited to City/daylight/simulation, three cars, one opponent and normal laps. Original menus/results, more opponents/tracks/weather/modes, persistence, audio, replay, rendering parity and original-Mac reference validation remain. The current slice now has automated City full-lap/longer-session acceptance; it is not the complete restored M4 experience. Tire cutout/transparency remains deferred unchanged.

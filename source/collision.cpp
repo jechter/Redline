@@ -2,6 +2,11 @@
 //detect and handle collisions between objects and other objects or objects and ground
 
 #include <math.h>
+#ifdef REDLINE_PORTABLE
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+#endif
 #include "entities.h"
 #include "carphysics.h"
 #include "gameframe.h"
@@ -637,15 +642,36 @@ void HandleCarCarCollision(tGameEntity *carEntity1,tGameEntity *carEntity2)
 
 	tVector3 hitPoint;
 	int coll=false;
+#ifdef REDLINE_PORTABLE
+	int separationIterations=0;
+#endif
 	//tests if objects box lists intersect
 	while(CheckBoxListCollision(car1->coll,car2->coll,car1->numCollBoxes,car2->numCollBoxes,carEntity1->dir,carEntity2->dir,carEntity1->pos,carEntity2->pos,&hitPoint)&&!(gReplay&&coll))
 	{
+#ifdef REDLINE_PORTABLE
+		if(++separationIterations>1024)throw std::runtime_error("Car separation failed to converge");
+#endif
 		//move cars away from ech other until they no longer intersect
 		if(!gReplay)
 		{
+#ifdef REDLINE_PORTABLE
+            tVector3 before1=carEntity1->pos,before2=carEntity2->pos;
+#endif
 			tVector3 diff=carEntity1->pos-carEntity2->pos;
 			carEntity2->pos=carEntity1->pos-diff*1.01;
 			carEntity1->pos=carEntity2->pos+diff*(1.01*1.01);
+#ifdef REDLINE_PORTABLE
+            // Coincident centers (or sub-ULP progress) made the legacy loop
+            // infinite. Seed a representable horizontal separation only then;
+            // retain the original exponential separation for ordinary impacts.
+            if(sqr(carEntity1->pos-before1)+sqr(carEntity2->pos-before2)==0){
+                float magnitude=std::max({fabsf(before1.x),fabsf(before1.y),fabsf(before1.z),1.f});
+                float distance=std::max(.01f,16*std::numeric_limits<float>::epsilon()*magnitude);
+                tVector3 axis=Vector(diff.x,0,diff.z);
+                if(sqr(axis)<1e-12f)axis=*MatrixGetXVector(carEntity1->dir);
+                carEntity2->pos=carEntity1->pos-!axis*distance;
+            }
+#endif
 		}
 		coll=true;
 	}

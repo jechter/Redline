@@ -20,7 +20,7 @@ void ProcessMapInfo();
 void MotionFrame();
 void PhysicsFrame();
 void LapCheck();
-extern int gEntityID;
+
 
 void ControlEntityUserInput(tGameEntity* entity);
 void ResetTireState();
@@ -33,8 +33,9 @@ tSysConfig* gConfig=nullptr;
 namespace {
 struct State {
     redline::AllocationGroup allocations;
-    tGameEntity sentinel{},entity{};
-    tCarPhysics physics{};
+    tGameEntity sentinel{};
+    tGameEntity* drivers[2]={};
+    int numPlayers=1;
     tSysConfig config{};
     VehicleInput input{};
     std::vector<tGameEntity*> mapEntities;
@@ -56,15 +57,51 @@ void validate(const tCarDefinition& c){
     for(int i=0;i<c.numWheels;i++){const auto& w=c.wheels[i];check(w.radius>0&&w.width>0&&w.inertia>0&&w.maxSuspension>0,"Invalid wheel parameters");powered+=w.powered;}
     check(powered>0&&c.wheels[0].maxAngle>0,"Missing drive or steering wheels");
 }
+void finitePose(const tGameEntity& e){
+    for(float v:{e.pos.x,e.pos.y,e.pos.z,e.velo.x,e.velo.y,e.velo.z})check(std::isfinite(v),"Nonfinite entity state");
+    for(int i=0;i<3;i++)for(int j=0;j<3;j++)check(std::isfinite(e.dir[i][j])&&std::isfinite(e.rVelo[i][j]),"Nonfinite entity rotation");
+}
 void finiteState(){
-    const auto& e=state->entity;const auto& p=state->physics;
-    for(float v:{e.pos.x,e.pos.y,e.pos.z,e.velo.x,e.velo.y,e.velo.z,p.rpm,p.engineAngularVelo,p.clutchTorque,p.steering,p.throttle,p.brake})check(std::isfinite(v),"Nonfinite vehicle state");
-    for(int i=0;i<3;i++)for(int j=0;j<3;j++)check(std::isfinite(e.dir[i][j])&&std::isfinite(e.rVelo[i][j]),"Nonfinite vehicle rotation");
-    for(auto* obj:state->mapEntities)if(obj){
-        for(float v:{obj->pos.x,obj->pos.y,obj->pos.z,obj->velo.x,obj->velo.y,obj->velo.z})check(std::isfinite(v),"Nonfinite map entity state");
-        for(int i=0;i<3;i++)for(int j=0;j<3;j++)check(std::isfinite(obj->dir[i][j])&&std::isfinite(obj->rVelo[i][j]),"Nonfinite map entity rotation");
+    for(int n=0;n<state->numPlayers;n++){
+        const auto& e=*state->drivers[n];const auto& p=*static_cast<tCarPhysics*>(e.physics);finitePose(e);
+        for(float v:{p.rpm,p.engineAngularVelo,p.clutchTorque,p.steering,p.throttle,p.brake})check(std::isfinite(v),"Nonfinite vehicle state");
+        for(int i=0;i<p.car.numWheels;i++)check(std::isfinite(p.wheels[i].angularVelo)&&std::isfinite(p.wheels[i].suspension),"Nonfinite wheel state");
     }
-    for(int i=0;i<p.car.numWheels;i++)check(std::isfinite(p.wheels[i].angularVelo)&&std::isfinite(p.wheels[i].suspension),"Nonfinite wheel state");
+    for(auto* obj:state->mapEntities)if(obj)finitePose(*obj);
+}
+tGameEntity* createDriver(const char* name,int slot,bool ai){
+    check(name&&*name,"Missing vehicle definition");
+    int ref=FileGetReference(const_cast<char*>(name));check(ref>=0,"Missing vehicle definition");
+    auto* def=static_cast<tCarDefinition*>(FileGetParsedDataPtr(ref,kParserTypeCarDesc,sizeof(tCarDefinition)));validate(*def);
+    auto* e=EntityNew(gFirstEntity);
+    auto* physics=static_cast<tCarPhysics*>(redline::allocate(sizeof(tCarPhysics),true));e->physics=physics;auto& p=*physics;
+    p.car=*def;
+    p.car.wheels=clone(def->wheels,def->numWheels);p.car.gearRatios=clone(def->gearRatios,def->numGears);
+    p.car.colors=clone(def->colors,def->numColors);p.car.colorLoaded=clone(def->colorLoaded,def->numColors);
+    p.car.coll=clone(def->coll,def->numCollBoxes);p.car.lights=clone(def->lights,def->numLights);p.car.addOns=clone(def->addOns,def->numAddOns);
+    e->physicsType=kPhysicsTypeCar;e->physicsMachine=kPhysicsLocal;e->controlType=ai?kControlTypeAIInput:kControlTypeUserInput;
+    e->physicsData=ref;e->renderType=kRenderTypeCar;e->renderData=def->model;
+    MatrixIdentity(e->oldDir);MatrixIdentity(e->netDir);MatrixIdentity(e->netRVelo);
+    for(auto& m:e->lastRVelos)MatrixIdentity(m);
+    // Same grid/stagger/direction rules as the original InitCars().
+    bool startAtEnd=gGameInfo->reverse&&!gMapInfo->loop;
+    tVector3 start=startAtEnd?gMapInfo->finishPos:gMapInfo->startPos;
+    int index=RoadGetRoadSegment(start,0);check(index>=0,"Vehicle start is outside the road");
+    tVector3 forward=RoadGetDir(index);
+    *MatrixGetZVector(e->dir)=forward;*MatrixGetYVector(e->dir)=Vector(0,1,0);MatrixReAdjust(e->dir);
+    e->pos=start-forward*((slot/2)*10+gMapInfo->startLineOffset+(slot%2?gMapInfo->carOffset:0))
+        +!(forward%Vector(0,1,0))*(slot%2?-1:1)*gMapInfo->startCenterOffset;
+    e->oldPos=e->netPos=e->pos;MatrixCopy(e->dir,e->oldDir);e->lastRoadIndex=index;
+    p.position=RoadGetPosition(e->pos,index,nullptr);p.addOns=def->initialAddOns;
+    if(startAtEnd)p.checkPoint=kNumCheckPoints-1;
+    if(ai){p.aiPowerCycle=RandomFl(0,2*PI);p.aiRouteCycle=RandomFl(0,2*PI);}
+    if(slot){
+        auto& first=*static_cast<tCarPhysics*>(gCarEntities[0]->physics);
+        if((!gGameInfo->reverse&&p.position>first.position)||(gGameInfo->reverse&&p.position<first.position))p.lap=-1;
+        p.overtaking=gCarEntities[0];p.overtakeSide=-1;
+    }
+    InstallCarAddOns(&p);gCarEntities[slot]=e;gGameInfo->playerCars[slot]=ref;
+    return e;
 }
 }
 void PortableStopVehicle(){
@@ -72,27 +109,16 @@ void PortableStopVehicle(){
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
 }
-void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps){
+void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo){
     PortableStopVehicle();
     try{
     check(laps>=1&&laps<=kMaxLaps,"Invalid solo race lap count");
     PortableOpenRoadWorld(mapName,"daylight.env");
-    int ref=FileGetReference(const_cast<char*>(carName));check(ref>=0,"Missing vehicle definition");
-    auto* definition=static_cast<tCarDefinition*>(FileGetParsedDataPtr(ref,kParserTypeCarDesc,sizeof(tCarDefinition)));validate(*definition);
     auto candidate=std::make_unique<State>();
     redline::AllocationScope owned(&candidate->allocations);
-    auto& p=candidate->physics;p.car=*definition;
-    p.car.wheels=clone(definition->wheels,definition->numWheels);
-    p.car.gearRatios=clone(definition->gearRatios,definition->numGears);
-    p.car.colors=clone(definition->colors,definition->numColors);
-    p.car.colorLoaded=clone(definition->colorLoaded,definition->numColors);
-    p.car.coll=clone(definition->coll,definition->numCollBoxes);
-    p.car.lights=clone(definition->lights,definition->numLights);
-    p.car.addOns=clone(definition->addOns,definition->numAddOns);
-    // Configuration defaults without OS identity, preferences I/O or services.
     candidate->config.automatic=true;
-    auto& e=candidate->entity;auto& sentinel=candidate->sentinel;
-    e.physics=&p;e.physicsType=kPhysicsTypeCar;e.physicsMachine=kPhysicsLocal;e.controlType=kControlTypeUserInput;e.id=0;e.physicsData=ref;
+    candidate->numPlayers=opponentName?2:1;
+    auto& sentinel=candidate->sentinel;
     sentinel.next=sentinel.prev=&sentinel;
     gFirstEntity=&sentinel;gConfig=&candidate->config;EntityResetCount();RandomSeed(seed);
     gGameInfo->numLaps=laps;gGameInfo->reverse=false;
@@ -110,27 +136,19 @@ void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t 
             if(def->numCollBoxes)candidate->solids++;
         }
     }
-    e.id=gEntityID++;e.next=sentinel.next;e.prev=&sentinel;
-    static_cast<tGameEntity*>(sentinel.next)->prev=&e;sentinel.next=&e;
-    MatrixIdentity(e.dir);MatrixIdentity(e.rVelo);MatrixIdentity(e.oldDir);MatrixIdentity(e.netDir);MatrixIdentity(e.netRVelo);
-    for(int i=0;i<kNumAvgRVelos;i++)MatrixIdentity(e.lastRVelos[i]);
-    int index=RoadGetRoadSegment(gMapInfo->startPos,0);check(index>=0,"Vehicle start is outside the road");
-    tVector3 forward=RoadGetDir(index);
-    *MatrixGetZVector(e.dir)=forward;*MatrixGetYVector(e.dir)=Vector(0,1,0);MatrixReAdjust(e.dir);
-    e.pos=gMapInfo->startPos-forward*gMapInfo->startLineOffset+!(forward%Vector(0,1,0))*gMapInfo->startCenterOffset;
-    e.oldPos=e.netPos=e.pos;MatrixCopy(e.dir,e.oldDir);e.lastRoadIndex=index;
-    p.position=RoadGetPosition(e.pos,index,nullptr);p.addOns=definition->initialAddOns;
-    InstallCarAddOns(&p);
-    state=std::move(candidate);gFirstEntity=&state->sentinel;gViewedEntity=gCameraEntity=&state->entity;gCarEntities[0]=&state->entity;gConfig=&state->config;
-    gGameInfo->numPlayers=1;gGameInfo->playerID=0;gGameInfo->arcade=kGameModeSim;gGameInfo->network=0;
-    gGameInfo->playerCars[0]=ref;
+    gGameInfo->numPlayers=candidate->numPlayers;gGameInfo->playerID=0;gGameInfo->arcade=kGameModeSim;gGameInfo->network=0;
+    candidate->drivers[0]=createDriver(carName,0,demo);
+    if(opponentName)candidate->drivers[1]=createDriver(opponentName,1,true);
+    state=std::move(candidate);gViewedEntity=gCameraEntity=state->drivers[0];
     gFrameCount=0;gReplay=0;gDisqualified=0;gAccelSignDisplayIntensity=gAccelSignDisplayCorner=0;gQuickRoadCollision=gRoadRestrictedBorders=false;gGearUpPress=gGearDownPress=gLightPress=0;gAxisSteering=gAxisThrottleBrake=0;gSteerAxis=gThrottleAxis=0;
-    gRaceFinished=gGameEnd=gDisabledRestart=0;gCurrentLapStart=gBestLapStart=gLastLapTime=gBestLapTime=0;gLocalRecord=gWorldRecord=0;
-    ResetTireState();finiteState();
+    gPaused=gRaceFinished=gGameEnd=gDisabledRestart=0;gCurrentLapStart=gBestLapStart=gLastLapTime=gBestLapTime=0;gLocalRecord=gWorldRecord=0;
+    PortableResetRoadRecoveries();ResetTireState();finiteState();
     }catch(...){PortableStopVehicle();throw;}
 }
 void PortableSetVehicleInput(VehicleInput input){if(state)state->input=input;}
-tGameEntity* PortableVehicle(){return state?&state->entity:nullptr;}
+tGameEntity* PortableRaceCar(int index){return state&&index>=0&&index<state->numPlayers?state->drivers[index]:nullptr;}
+int PortablePlayerCount(){return state?state->numPlayers:0;}
+tGameEntity* PortableVehicle(){return PortableRaceCar(0);}
 int GetButtonInput(int id){
     if(!state)return 0;const auto& input=state->input;
     switch(id){case kInputGasButton:return input.throttle;case kInputBrakeButton:return input.brake;
@@ -142,20 +160,30 @@ void PortableVehicleTick(){
     check(bool(state)&&gMapInfo&&gEnvironment&&gConfig,"Vehicle world not initialized");finiteState();
     if(state->finished)return;
     // Same ordering as GameFrame; original dispatch includes solid scenery.
-    MotionFrame();CollisionFrame();LapCheck();ControlEntityUserInput(&state->entity);PhysicsFrame();
+    MotionFrame();CollisionFrame();LapCheck();ControlEntities();PhysicsFrame();
     finiteState();++gFrameCount;
-    state->finished=gRaceFinished;
+    state->finished=static_cast<tCarPhysics*>(state->drivers[0]->physics)->finishTime>0;
     if(state->finished)state->input={};
 }
 
 tGameEntity* PortableMapEntity(int index){return state&&index>=0&&size_t(index)<state->mapEntities.size()?state->mapEntities[index]:nullptr;}
 int PortableSolidCount(){return state?state->solids:0;}
-VehicleRaceStats PortableVehicleRace(){
-    VehicleRaceStats r{};if(!state)return r;
-    const auto& p=state->physics;
+VehicleRaceStats PortableVehicleRace(int player){
+    VehicleRaceStats r{};auto* entity=PortableRaceCar(player);if(!entity)return r;
+    const auto& p=*static_cast<tCarPhysics*>(entity->physics);
     r.target=gGameInfo->numLaps;r.lap=std::min(r.target,std::max(1,p.lapCount));
     r.completed=std::max(0,p.lapCount-1);r.checkPoint=p.checkPoint;
-    r.finished=state->finished;r.disqualified=gDisqualified;
+    r.finished=p.finishTime>0;r.disqualified=gDisqualified;r.players=state->numPlayers;r.position=1;
+    int firstTime=0;
+    for(int i=0;i<state->numPlayers;i++){
+        const auto& other=*static_cast<tCarPhysics*>(state->drivers[i]->physics);
+        if(other.finishTime&&(!firstTime||other.finishTime<firstTime)){firstTime=other.finishTime;r.winner=i;}
+        if(i==player)continue;
+        bool ahead=other.lap>p.lap||(other.lap==p.lap&&(gGameInfo->reverse?other.position<p.position:other.position>p.position));
+        if(other.finishTime)ahead=!p.finishTime||other.finishTime<p.finishTime||(other.finishTime==p.finishTime&&i<player);
+        else if(p.finishTime)ahead=false;
+        if(ahead)r.position++;
+    }
     r.elapsed=std::max(0.f,float(((r.finished?p.finishTime:gFrameCount)-kStartGameDelaySeconds*kFPS)/kFPS));
     if(p.lapCount>0&&!r.finished)r.current=float(gFrameCount-p.lapTimes[p.lapCount-1])/kFPS;
     for(int i=1;i<=r.completed&&i<=r.target;i++){

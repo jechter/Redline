@@ -19,7 +19,7 @@
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; };
-struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1; tMatrix4 model; tMatrix3 normal; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static std::vector<Draw> draws;
@@ -35,9 +35,9 @@ static size_t probeDraw=SIZE_MAX;
 static float probeResult[10]={};
 static redline::FixedStepClock driveClock;
 static bool driveRunning=false,drivePaused=false,driveFault=false;
-static int driveCar=0;
+static int driveCars[2]={0,-1};
 static double lastDriveTime=0;
-static float driveResult[14]={},raceResult[12]={};
+static float driveResult[14]={},raceResult[20]={};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -79,26 +79,27 @@ static void render() {
         if(pass) {glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}
         else {glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
         for(const auto& d:draws) {
-            bool moving=activeScene==101&&vehicle&&d.scene==driveCar;
-            bool visible=activeScene==101?(moving||d.scene==100):d.scene==activeScene;
+            auto* actor=activeScene==101&&d.actor>=0?PortableRaceCar(d.actor):nullptr;
+            bool moving=actor!=nullptr;
+            bool visible=activeScene==101?(moving||(d.actor<0&&d.scene==100)):(d.actor<0&&d.scene==activeScene);
             if(!visible||bool(d.flags&2)!=bool(pass)||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
             const auto& g=meshes[d.mesh];
             tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
             if(moving){
                 if(d.part>=0){
-                    const auto& p=*static_cast<tCarPhysics*>(vehicle->physics);int i=d.part;
+                    const auto& p=*static_cast<tCarPhysics*>(actor->physics);int i=d.part;
                     const auto& wheel=p.car.wheels[i];const auto& state=p.wheels[i];
                     float sign=wheel.pos.x<0?-1.f:1.f;tMatrix3 orientation;MatrixIdentity(orientation);
                     // Same wheel transform sequence as the original rendercar.cpp.
                     MatrixScale(orientation,wheel.width,wheel.radius,wheel.radius);
                     MatrixRotX(orientation,-sign*state.rotation);
                     MatrixRotY(orientation,(wheel.pos.x<0?0:float(PI))+state.angle);
-                    MatrixRotZ(orientation,-sign*wheel.tilt);MatrixMult(orientation,vehicle->dir,orientation);
+                    MatrixRotZ(orientation,-sign*wheel.tilt);MatrixMult(orientation,actor->dir,orientation);
                     MatrixIdentity(model);MatrixMult(model,orientation,model);
-                    tVector3 pos=wheel.pos;pos.y-=state.suspension;pos=pos*vehicle->dir+vehicle->pos;
+                    tVector3 pos=wheel.pos;pos.y-=state.suspension;pos=pos*actor->dir+actor->pos;
                     MatrixTranslateVector(model,pos);
                     for(int row=0;row<3;row++){float length=(orientation[row][0]*orientation[row][0]+orientation[row][1]*orientation[row][1]+orientation[row][2]*orientation[row][2]);for(int col=0;col<3;col++)normals[row][col]=orientation[row][col]/length;}
-                }else{MatrixMult(model,vehicle->dir,model);MatrixTranslateVector(model,vehicle->pos);MatrixMult(normals,vehicle->dir,normals);}
+                }else{MatrixMult(model,actor->dir,model);MatrixTranslateVector(model,actor->pos);MatrixMult(normals,actor->dir,normals);}
             }
             if(activeScene==101&&d.scene==100&&d.mapObject>=0){
                 if(auto* obj=PortableMapEntity(d.mapObject)){
@@ -143,13 +144,29 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
-EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){
+EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){
     const char* names[]={"500gt.car","mini.car","diablo.car"};
-    if(car<0||car>2)return 0;
-    try{PortableStartVehicle(names[car],"city2.mapinfo",12345,laps);driveCar=car;driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;}
-    catch(const std::exception& e){driveRunning=false;runtimeError=e.what();return 0;}
+    if(car<0||car>2||opponent< -1||opponent>2)return 0;
+    draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
+    try{
+        PortableStartVehicle(names[car],"city2.mapinfo",12345,laps,opponent<0?nullptr:names[opponent],demo!=0);
+        driveCars[0]=car;driveCars[1]=opponent;
+        size_t originals=draws.size();
+        for(int actor=0;actor<PortablePlayerCount();actor++)for(size_t i=0;i<originals;i++)if(draws[i].scene==driveCars[actor]){
+            Draw instance=draws[i];instance.actor=actor;draws.push_back(instance);
+        }
+        driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;
+    }catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}
 }
-EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){driveRunning=false;drivePaused=false;driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();}
+EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){return rl_race_start(car,laps,-1,0);}
+EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
+    driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
+    draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
+}
+EMSCRIPTEN_KEEPALIVE int rl_race_draw_count(int actor){
+    if(actor<0||actor>1)return 0;
+    return int(std::count_if(draws.begin(),draws.end(),[&](const Draw& d){return d.actor==actor;}));
+}
 EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16)});}
 EMSCRIPTEN_KEEPALIVE void rl_drive_pause(int paused){drivePaused=paused;driveClock.suspend();lastDriveTime=0;}
 EMSCRIPTEN_KEEPALIVE const char* rl_drive_fault(){return driveFault?runtimeError.c_str():"";}
@@ -161,8 +178,10 @@ EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
 }
 EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
     if(!PortableVehicle())return nullptr;auto r=PortableVehicleRace();
-    float v[]={float(r.lap),float(r.target),float(r.completed),float(r.checkPoint),float(r.finished),float(r.disqualified),r.elapsed,r.current,r.last,r.best,float(PortableSolidCount()),float(kNumCheckPoints)};
-    std::copy(v,v+12,raceResult);return raceResult;
+    auto* opponent=PortableRaceCar(1);auto other=PortableVehicleRace(1);
+    float v[]={float(r.lap),float(r.target),float(r.completed),float(r.checkPoint),float(r.finished),float(r.disqualified),r.elapsed,r.current,r.last,r.best,float(PortableSolidCount()),float(kNumCheckPoints),
+        float(r.players),float(r.position),float(r.winner),float(PortableVehicle()->controlType==kControlTypeAIInput),opponent?(~opponent->velo)*3.6f:0.f,float(other.finished),float(other.lap),float(PortableRoadRecoveryCount())};
+    std::copy(v,v+20,raceResult);return raceResult;
 }
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}

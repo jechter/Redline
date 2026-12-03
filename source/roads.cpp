@@ -802,6 +802,10 @@ void RoadCenterCar(tGameEntity *carEntity)
 	int i=RoadGetRoadSegment(carEntity->pos,carEntity->lastRoadIndex);
 	if(i==-1)return;
 
+#ifdef REDLINE_PORTABLE
+	PortableRecordRoadRecovery();
+#endif
+
 	float track;
 	float dropL=RoadGetLength(road[i].pos,i);
 	int trackChoose=0;
@@ -857,7 +861,14 @@ void RoadCenterCar(tGameEntity *carEntity)
 
 tVector3 RoadGetNextWaypoint(tVector3 pos,int *lastRoadIndex,float *overtaking,float *speedIndex,float aheadDistance)
 {
+#ifdef REDLINE_PORTABLE
+    int segment=RoadGetRoadSegment(pos,*lastRoadIndex);
+    // Outside the road, the old -1 cache index was read before its later clamp.
+    if(segment<0){auto* data=RoadReadData(gMapInfo->road);segment=(*lastRoadIndex<0||*lastRoadIndex>=data->roadSize-2)?0:*lastRoadIndex;}
+    *lastRoadIndex=segment;
+#else
 	*lastRoadIndex=RoadGetRoadSegment(pos,*lastRoadIndex);
+#endif
 	float l=RoadGetLength(pos,*lastRoadIndex)+(gGameInfo->reverse?-aheadDistance:aheadDistance);
 	int i=*lastRoadIndex;
 	tRoadData *roadData=RoadReadData(gMapInfo->road);
@@ -1126,6 +1137,9 @@ void RoadGetWayPointData(int startRoadSeg,float dist,float *minTrack,float *maxT
 	if(!gFileTable[gMapInfo->road].parsed)
 		return;
 	tConvertedRoad *convRoad=(tConvertedRoad*)gFileTable[gMapInfo->road].parsedData;
+#ifdef REDLINE_PORTABLE
+    if(startRoadSeg<0||startRoadSeg>=roadData->roadSize-1)startRoadSeg=0;
+#endif
 	float l=0;
 	*minTrack=1;
 	*maxTrack=-1;

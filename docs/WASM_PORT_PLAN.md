@@ -195,7 +195,7 @@ Start with wasm32 and memory growth enabled, but measure actual peaks before cho
 
 ### M3 — First playable offline race
 
-**Current slice (milestone report 05):** original 75 Hz vehicle/scenery motion, map entities, ordered checkpoints and lap/finish/reset flow are running in the solo City build. Native/wasm fixed-input, real-box impact and controlled lap-rule fixtures pass. A full physically driven lap and longer soak remain acceptance work; this gate is not yet declared complete.
+**Current slice (milestone report 06):** the City build runs original 75 Hz vehicle/scenery motion, ordered checkpoints, lap/finish/reset and one optional original-AI opponent. All three cars complete automated full physical laps in native/wasm, including full-simulation fixtures and a repeated six-minute three-lap run without recovery. A real-time browser AI lap also passes. This meets the initial City automated gameplay slice; broader human/reference, track/mode/vehicle and game-experience parity still need acceptance. See `PORT_STATUS.md` for conservative test-controller limits and numeric-drift measurements.
 
 - Split simulation tick/render scheduling; preserve 75 Hz and tick order.
 - Enable steering/throttle/brake/gears, road contact, camera, checkpoints, race start/end and restart. Add AI only after a stable solo drive.
@@ -235,4 +235,4 @@ Preserve useful gameplay message concepts, but version and bounds-check a new ex
 - **Browser tests:** loading/progress/failure, responsive input, 60/120/144 Hz displays, tab suspension, no stuck keys, repeated race/menu transitions, persistence after reload, storage denial, gamepad disconnection and audio resume.
 - **Reference evidence:** if the original Mac game can still run, record a stock lap and capture menus, car selection, shadows, rain/night/fog, audio loops and replay behavior. That gives a stronger parity target than code inspection alone.
 
-**Immediate next action:** validate a full physical solo lap and longer restart/impact sessions, then restore original AI/opponent controls and car-to-car tests. Keep online/SDK integrations disabled and retain the deferred whole-renderer alpha/depth work. Asset decoding, parser/road compilation and the initial vehicle/scenery/lap slice have landed; see `PORT_STATUS.md` for measured coverage and remaining gates.
+**Immediate next action:** expand track/race selection and acceptance beyond City, then restore persistence/original menu flows, replay and browser audio incrementally. Original AI and car-to-car fixtures are now running; keep online/SDK integrations disabled and retain the deferred whole-renderer alpha/depth work. See `PORT_STATUS.md` for measured coverage, numeric drift and remaining gates.
