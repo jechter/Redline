@@ -21,10 +21,10 @@ const { chromium } = require('playwright');
       assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);
     }
     await page.selectOption('#car','0');
-    const before=await page.locator('canvas').screenshot();
+    const before=await page.locator('#canvas').screenshot();
     await page.mouse.move(400,400);await page.mouse.down();await page.mouse.move(530,460,{steps:6});await page.mouse.up();
     await page.waitForTimeout(100);
-    const after=await page.locator('canvas').screenshot();assert.notDeepEqual(before,after);
+    const after=await page.locator('#canvas').screenshot();assert.notDeepEqual(before,after);
     await page.click('#reset');
     await page.click('#city');assert.match(await page.locator('#title').innerText(),/City Short Circuit/);
     await page.click('#focusProbe');

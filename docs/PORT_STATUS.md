@@ -325,3 +325,28 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_profile.cjs
 ### Remaining
 
 This saves only the current browser race slice. Original menus/results, progression, arbitrary settings/add-ons, replay, audio, more tracks/modes/opponents, original config-file persistence and renderer/reference parity remain unported. Keep the deferred whole-renderer tire cutout/depth work unchanged.
+
+
+## Milestone 10 — particles, racing instruments and browser audio
+
+- Original `particles.cpp` definition/emission/movement/lifetime/clear routines now run after physics at **75 Hz**. A separate seeded xorshift cosmetic stream preserves gameplay/AI RNG. Allocation is bounded to 4,096 particles, 128/request and 30-second definitions; disabling effects and stopping/resetting the session clears them. Original smoke/fire/dust and collision sparks use five original sprites. A portable collision seam removes an extra timestep factor (callers already scale spark quantity).
+- WebGL2 renders depth-tested, depth-write-disabled, back-to-front camera-facing billboards and velocity-aligned spark streaks. This is a new presentation backend, not a port of the whole legacy renderer. Weather/screen droplets, tire tracks and global material transparency remain deferred. Wheel transforms and tire alpha/depth behavior are unchanged.
+- Canvas instruments read native RPM/max RPM, gear, speed, pedals and damage. A course-centerline minimap marks both actors and driver heading; lap, race clock, countdown, pause and finish remain visible. Rendering never writes physics state. Existing exact-frame personal-best eligibility/ruleset is unchanged.
+- `audio.py` independently converts 46 original **asnd/mIMA** samples to PCM WAV. Checked big-endian headers, mono continuous IMA ADPCM (zero predictor/index, high nibble first) and bounded sizes/rates are covered by known nibble, clipping, WAV and malformed-input tests. It also supports checked 16-bit PCM AIFF conversion. Container interpretation is inferred from assets/statistical checks; it is **not validated against an executing SDK decoder**. No SDK code, headers or binaries are included.
+- Web Audio is created/resumed only on an explicit gesture. Lazy sample decoding is cached. Original RPM/throttle engine curves, hall crossfade, surface-dependent skid and speed-dependent wind drive looping sources; original collision sound references/volumes become bounded one-shots. Camera-relative stereo/distance, smoothed gains/pitch and an output limiter are browser replacements. Levels are calibrated for Web Audio, not a claim of identical Sound Tool mixing; Doppler, drafting attenuation, horn/turbo/music and complete original audio behavior remain unported.
+- **Enable sound / M**, mute and volume are explicit. Pause, focus loss, reset, track/car changes and leaving a race stop voices; epoch checks reject late asynchronous starts. Missing samples fail independently of driving. Audio remains off by default; presentation choices are currently session-only.
+
+### Verification
+
+Native and ASan/UBSan CTest **11/11**, stock vehicle/scene/AI integrations and native/Node wasm trace/full-lap suites pass. Tests assert identical vehicle snapshots and gameplay RNG with effects on/off, bounded allocation, deterministic visual reset, motion/lifetime/disable cleanup and the 64-event sound queue. Existing native/wasm trace tolerances are unchanged.
+
+`tests/browser_effects.cjs` checks real gesture unlock, decoded original engine duration/energy, loop and crash-source creation, HUD visibility, particles and GL errors, effects toggle and pause/resume/mute/view cleanup. Existing smoke, track/cache/retry, direction and local-profile browser suites pass. A real-time Chromium reverse High Speed AI lap finishes in **76.693 s** simulated time with no recovery, frozen results and reset checks.
+
+```sh
+python3 tests/test_audio.py
+./scripts/build_web.sh
+./scripts/test_runtime_wasm.sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_effects.cjs
+```
+
+Generated manifest is now **v4**; rebuild assets and frontend together. The deployable bundle is ~80.2 MiB (101 meshes, 143 textures, 46 WAV samples); audio is lazy, not an extra startup preload. This is an initial presentation milestone, not complete renderer/audio parity or an original-Mac reference validation.

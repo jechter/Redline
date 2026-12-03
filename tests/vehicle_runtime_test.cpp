@@ -1,6 +1,8 @@
 #include "vehicle_runtime.h"
 #include "runtime_assets.h"
 #include "fixed_step.h"
+#include "effects_runtime.h"
+#include "particles.h"
 #include "environment.h"
 #include "gameframe.h"
 #include "random.h"
@@ -54,6 +56,19 @@ int main(int argc,char** argv){
             for(int i=0;i<650;i++){input.left=i>500;PortableSetVehicleInput(input);PortableVehicleTick();}
             assert(std::abs(static_cast<tCarPhysics*>(PortableVehicle()->physics)->steering)>.1f);
         }
+        // Cosmetic emission and disabling it cannot perturb gameplay state or RNG.
+        PortableParticlesEnable(true);auto withEffects=run("500gt.car",false);int randomWith=RandomInt(0,10000000);
+        PortableParticlesEnable(false);auto withoutEffects=run("500gt.car",false);assert(withEffects==withoutEffects);assert(RandomInt(0,10000000)==randomWith);
+        assert(PortableParticles().empty());PortableParticlesEnable(true);
+        tParticlesDef def{};ParticlesInitDef(&def);def.maxLife=1;def.maxSpread=def.maxVelo=0;def.xSize=def.ySize=1;def.a=1;
+        PortableParticlesReset(123);ParticlesCreate(5,Vector(0,0,0),Vector(1,0,0),&def);auto particles=PortableParticles();assert(particles.size()==5);
+        ParticlesProcess();for(const auto& p:PortableParticles())assert(p.pos.x>0&&p.a>=0&&p.a<=1);
+        PortableParticlesReset(123);ParticlesCreate(5,Vector(0,0,0),Vector(1,0,0),&def);assert(PortableParticles().size()==particles.size());
+        for(size_t i=0;i<particles.size();i++)assert(PortableParticles()[i].a==particles[i].a);
+        for(int i=0;i<80;i++)ParticlesProcess();assert(PortableParticles().empty());
+        for(int i=0;i<100;i++)ParticlesCreate(10000,Vector(0,0,0),Vector(0,0,0),&def);assert(PortableParticles().size()<=4096);
+        PortableParticlesEnable(false);assert(PortableParticles().empty());PortableParticlesEnable(true);
+        PortableClearSoundEvents();for(int i=0;i<100;i++)PortableSoundEvent(1,1,0);assert(PortableSoundEvents().size()<=64);PortableClearSoundEvents();assert(PortableSoundEvents().empty());
         // Presentation cadence cannot change a deterministic tick-input sequence.
         auto baseline=run("500gt.car",false).back();
         for(int rate:{30,60,120,144}){

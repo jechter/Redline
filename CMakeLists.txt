@@ -15,7 +15,7 @@ endif()
 set(REDLINE_CORE_SOURCES
     source/fileio.cpp source/parser.cpp source/vectors.cpp source/roads.cpp
     source/environment.cpp source/gameinitexit.cpp source/gameframe.cpp source/carphysics.cpp source/tire.cpp source/controls.cpp
-    source/ai.cpp source/collision.cpp source/random.cpp source/entities.cpp
+    source/particles.cpp source/ai.cpp source/collision.cpp source/random.cpp source/entities.cpp
     platform/runtime_assets.cpp platform/road_runtime.cpp
     platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp)
 add_library(redline_definitions STATIC ${REDLINE_CORE_SOURCES})
@@ -49,6 +49,8 @@ if(EMSCRIPTEN)
     configure_file(browser/index.html index.html COPYONLY)
     configure_file(browser/app.js app.js COPYONLY)
     configure_file(browser/profile.js profile.js COPYONLY)
+    configure_file(browser/audio.js audio.js COPYONLY)
+    configure_file(browser/hud.js hud.js COPYONLY)
 else()
     enable_testing()
     find_program(REDLINE_NODE_EXECUTABLE NAMES node)

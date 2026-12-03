@@ -9,6 +9,8 @@
 #include "controls.h"
 #include "collision.h"
 #include "random.h"
+#include "particles.h"
+#include "effects_runtime.h"
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -105,6 +107,7 @@ tGameEntity* createDriver(const char* name,int slot,bool ai){
 }
 }
 void PortableStopVehicle(){
+    ParticlesClear();PortableClearSoundEvents();
     state.reset();gConfig=nullptr;gFirstEntity=nullptr;gViewedEntity=nullptr;gCameraEntity=nullptr;gMapEnv=nullptr;
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
@@ -142,7 +145,7 @@ void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t 
     state=std::move(candidate);gViewedEntity=gCameraEntity=state->drivers[0];
     gFrameCount=0;gReplay=0;gDisqualified=0;gAccelSignDisplayIntensity=gAccelSignDisplayCorner=0;gQuickRoadCollision=gRoadRestrictedBorders=false;gGearUpPress=gGearDownPress=gLightPress=0;gAxisSteering=gAxisThrottleBrake=0;gSteerAxis=gThrottleAxis=0;
     gPaused=gRaceFinished=gGameEnd=gDisabledRestart=0;gCurrentLapStart=gBestLapStart=gLastLapTime=gBestLapTime=0;gLocalRecord=gWorldRecord=0;
-    PortableResetRoadRecoveries();ResetTireState();finiteState();
+    PortableParticlesReset(seed);PortableResetRoadRecoveries();ResetTireState();finiteState();
     }catch(...){PortableStopVehicle();throw;}
 }
 void PortableSetVehicleInput(VehicleInput input){if(state)state->input=input;}
@@ -160,7 +163,7 @@ void PortableVehicleTick(){
     check(bool(state)&&gMapInfo&&gEnvironment&&gConfig,"Vehicle world not initialized");finiteState();
     if(state->finished)return;
     // Same ordering as GameFrame; original dispatch includes solid scenery.
-    MotionFrame();CollisionFrame();LapCheck();ControlEntities();PhysicsFrame();
+    MotionFrame();CollisionFrame();LapCheck();ControlEntities();PhysicsFrame();ParticlesProcess();
     finiteState();++gFrameCount;
     state->finished=static_cast<tCarPhysics*>(state->drivers[0]->physics)->finishTime>0;
     if(state->finished)state->input={};

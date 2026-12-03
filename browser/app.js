@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
-let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null;
+let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null, hud=null;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -92,9 +92,10 @@ function selectView(next) {
   $('drive').setAttribute('aria-pressed',String(view==='drive'));
   $('car').disabled=view==='city';
   $('rotate').disabled=view==='drive';
-  $('driving').hidden=view!=='drive';$('raceHud').hidden=view!=='drive';
+  $('driving').hidden=view!=='drive';$('raceHud').hidden=view!=='drive';$('hudCanvas').hidden=view!=='drive';
+  if(view!=='drive'){sound?.stop();hud?.clear();}
   for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=view==='drive'&&$('driver').value==='1';
-  $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
+  $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · M sound · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · M sound · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   $('contact').hidden=view!=='city';
   $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+($('driver').value==='1'?' · AI demo':$('opponent').value==='-1'?' · solo race':' · race'):scene.cars[car].name;
   if(view==='drive'&&$('direction').value==='1')$('title').textContent+=' · Reverse';
@@ -129,11 +130,12 @@ function sendDriveInput(){
 }
 function clearDriveInput(){driveKeys.clear();if(runtime)runtime._rl_drive_input(0);document.querySelectorAll('[data-drive-key]').forEach(button=>button.setAttribute('aria-pressed','false'));}
 function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+14)):null;}
-function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
+function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 function startDrive(){
   if(switchingTrack)return;
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
   if(!runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
+  sound?.session([car,...(Number($('opponent').value)>=0?[Number($('opponent').value)]:[])]);
   lapCapture={settings:currentSettings(),seen:0};saveSelections();
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
   if(document.hidden)pauseDrive(true);
@@ -171,12 +173,18 @@ async function switchTrack(next){
     if(previousView==='drive'&&!wasPaused&&!document.hidden&&document.hasFocus())pauseDrive(false);
   }
 }
-$('drive').onclick=startDrive;$('restartDrive').onclick=startDrive;
+$('drive').onclick=startDrive;
+$('particlesEnabled').onchange=()=>runtime?._rl_particles_enable($('particlesEnabled').checked?1:0);
+$('soundToggle').onclick=async()=>{if(sound){await sound.toggle();soundLabels();}};
+$('soundVolume').oninput=()=>sound?.setVolume(Number($('soundVolume').value)/100);
+function soundLabels(){if(sound){$('soundStatus').textContent=sound.status;$('soundToggle').textContent=sound.enabled?(sound.context?.state==='running'?'Mute sound':'Resume sound'):'Enable sound';}}
+$('restartDrive').onclick=startDrive;
 for(const id of ['laps','direction','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();else saveSelections();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 window.addEventListener('keydown',event=>{
   if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
   if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
+  if(!event.repeat&&event.code==='KeyM'){event.preventDefault();$('soundToggle').click();}
   if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
   if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
 });
@@ -207,6 +215,10 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime)return;distan
 let previous=performance.now();
 function animate(now) {
   if(runtime&&auto&&view!=='drive'&&!document.hidden) {yaw+=(Math.min(now-previous,50)/1000)*.25;camera();}
+  if(runtime&&hud&&view==='drive'){
+    const d=driveState(),ptr=runtime._rl_race_state(),hp=runtime._rl_hud_state();
+    if(d&&ptr&&hp)hud.draw(d,Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+21)),Array.from(runtime.HEAPF32.subarray(hp/4,hp/4+9)),scene.track);
+  }
   previous=now;requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
@@ -214,7 +226,7 @@ requestAnimationFrame(animate);
   runtime = await createRedline({canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))});
   resize();if(!runtime._rl_init())throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
-  scene=await response.json();if(scene.version!==3)throw new Error('Unsupported asset bundle version');
+  scene=await response.json();if(scene.version!==4)throw new Error('Unsupported asset bundle version');
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==runtime.UTF8ToString(runtime._rl_track_source(i))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   const params=new URLSearchParams(location.search);
   localProfile=new RedlineProfile.Profile(scene);const startup={...localProfile.settings};
@@ -237,9 +249,9 @@ requestAnimationFrame(animate);
   // Shared assets are uploaded once. Only the selected track and the three cars
   // are fetched at bootstrap; other track geometry/textures are demand-loaded.
   const textureIds=new Map(),meshIds=new Map(),installedTracks=new Set();
-  async function uploadObjects(objects){
+  async function uploadObjects(objects,extraTextures=[]){
     const keys=[...new Set(objects.map(o=>o.mesh))].filter(key=>!meshIds.has(key));
-    const neededTextures=new Set();
+    const neededTextures=new Set(extraTextures.filter(id=>!textureIds.has(id)));
     for(const key of keys)for(const group of scene.meshes[key].groups)for(const id of [group.texture,group.light])if(id>=0&&!textureIds.has(id))neededTextures.add(id);
     const ids=[...neededTextures];total=loaded+ids.length+keys.length;
     const controller=new AbortController();
@@ -278,7 +290,8 @@ requestAnimationFrame(animate);
     try{instances(scene.tracks[index].objects,100,index);installedTracks.add(index);}
     catch(error){runtime._rl_remove_track_draws(index);throw error;}
   };
-  await uploadObjects(scene.cars.flatMap(c=>c.objects));
+  await uploadObjects(scene.cars.flatMap(c=>c.objects),Object.values(scene.effects));
+  for(const [name,id] of Object.entries(scene.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_particle(ptr,textureIds.get(id)));}
   scene.cars.forEach((c,i)=>instances(c.objects,i));await ensureTrack(track);
   for(const [i,c] of scene.cars.entries()) {$('car').add(new Option(c.name,String(i)));$('opponent').add(new Option('AI · '+c.name,String(i)));}
   $('car').value=String(car);$('laps').value=String(startup.laps);$('direction').value=startup.reverse?'1':'0';$('driver').value=startup.demo?'1':'0';
@@ -287,15 +300,17 @@ requestAnimationFrame(animate);
   $('checked').textContent=Object.values(scene.validation).reduce((a,b)=>a+b,0).toLocaleString();
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
-  selectView('studio');window.redlinePreview={runtime,scene};
+  sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);hud=new RedlineHUD($('hudCanvas'));
+  selectView('studio');window.redlinePreview={runtime,scene};window.redlineAudio=sound;
   if(params.get('race')==='1')startDrive();
   setInterval(()=>{
-    if(view!=='drive')return;const state=driveState();if(!state)return;window.redlineDrive=state;
+    if(view!=='drive'){sound?.update(false);return;}const state=driveState();if(!state)return;window.redlineDrive=state;
     $('speed').textContent=Math.round(state[3])+' km/h';$('rpm').textContent=Math.round(state[4]).toLocaleString()+' rpm';
     $('gear').textContent=state[5]===0?'N':state[5]===-1?'R':String(Math.round(state[5]));
     $('wheelContacts').textContent=Math.round(state[7])+' / 4';$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
     const racePtr=runtime._rl_race_state()/4;
     const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+21));window.redlineRace=race;
+    sound?.update(!state[11]&&!race[4]&&!document.hidden);soundLabels();
     captureLaps(race);
     const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
     $('racePosition').textContent=race[13]+' / '+race[12];

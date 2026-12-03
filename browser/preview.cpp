@@ -13,6 +13,9 @@
 #include "road_runtime.h"
 #include "vehicle_runtime.h"
 #include "fixed_step.h"
+#include "effects_runtime.h"
+#include "roads.h"
+#include <map>
 #include "fileio.h"
 #include "carphysics.h"
 #include <string>
@@ -39,6 +42,7 @@ static int driveCars[2]={0,-1},selectedTrack=0;
 static const char* trackNames[]={"city2.mapinfo","highspeed.mapinfo"};
 static double lastDriveTime=0;
 static float driveResult[14]={},raceResult[21]={};
+static tVector3 soundEye{},soundRight{1,0,0};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -54,6 +58,37 @@ static void lookAt(float* m,tVector3 eye,tVector3 at) {
     tVector3 z=!(eye-at),x=!(Vector(0,1,0)%z),y=z%x;
     float a[16]={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,-(x*eye),-(y*eye),-(z*eye),1};
     std::copy(a,a+16,m);
+}
+static GLuint particleProgram=0,particleVAO=0,particleVBO=0;
+static std::map<int,int> particleTextures;
+static void renderParticles(const float* view,const float* projection,tVector3 eye){
+    const auto& particles=PortableParticles();if(particles.empty())return;
+    if(!particleProgram){
+        const char* vs="#version 300 es\nprecision highp float;layout(location=0)in vec3 p;layout(location=1)in vec2 uv;layout(location=2)in vec4 color;uniform mat4 view,projection;out vec2 t;out vec4 c;void main(){gl_Position=projection*view*vec4(p,1);t=uv;c=color;}";
+        const char* fs="#version 300 es\nprecision highp float;in vec2 t;in vec4 c;uniform sampler2D sprite;out vec4 outColor;void main(){outColor=texture(sprite,t)*c;if(outColor.a<.004)discard;}";
+        auto v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);particleProgram=glCreateProgram();glAttachShader(particleProgram,v);glAttachShader(particleProgram,f);glLinkProgram(particleProgram);glDeleteShader(v);glDeleteShader(f);
+        glGenVertexArrays(1,&particleVAO);glBindVertexArray(particleVAO);glGenBuffers(1,&particleVBO);glBindBuffer(GL_ARRAY_BUFFER,particleVBO);
+        glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,36,nullptr);
+        glEnableVertexAttribArray(1);glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,36,(void*)12);
+        glEnableVertexAttribArray(2);glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,36,(void*)20);
+    }
+    std::vector<const EffectParticle*> sorted;for(const auto& p:particles)if(particleTextures.count(p.sprite))sorted.push_back(&p);
+    std::stable_sort(sorted.begin(),sorted.end(),[&](auto a,auto b){return sqr(a->pos-eye)>sqr(b->pos-eye);});
+    std::vector<float> vertices;struct Batch{int texture,start,count;bool additive;};std::vector<Batch> batches;
+    tVector3 right=Vector(view[0],view[4],view[8]),up=Vector(view[1],view[5],view[9]);
+    for(auto* p:sorted){
+        tVector3 x=right*(p->width*.5f),y=up*(p->height*.5f);
+        if(p->streak&&sqr(p->velo)>1e-6f){auto axis=!p->velo;auto side=axis%!(eye-p->pos);if(sqr(side)>1e-6f)x=!side*(p->width*.5f);y=axis*(p->height*.1f*(~p->velo));}
+        int start=int(vertices.size()/9);int tex=particleTextures[p->sprite];
+        if(batches.empty()||batches.back().texture!=tex||batches.back().additive!=p->streak)batches.push_back({tex,start,0,p->streak});batches.back().count+=6;
+        const int corners[]={0,1,2,2,1,3};
+        for(int corner:corners){float u=corner&1,v=(corner>>1)&1;tVector3 point=p->pos+x*(u*2-1)+y*(v*2-1);float vertex[]={point.x,point.y,point.z,u,v,p->r,p->g,p->b,p->a};vertices.insert(vertices.end(),vertex,vertex+9);}
+    }
+    glUseProgram(particleProgram);glUniformMatrix4fv(glGetUniformLocation(particleProgram,"view"),1,GL_FALSE,view);glUniformMatrix4fv(glGetUniformLocation(particleProgram,"projection"),1,GL_FALSE,projection);glUniform1i(glGetUniformLocation(particleProgram,"sprite"),0);
+    glBindVertexArray(particleVAO);glBindBuffer(GL_ARRAY_BUFFER,particleVBO);glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(float),vertices.data(),GL_STREAM_DRAW);
+    glDisable(GL_CULL_FACE);glEnable(GL_BLEND);glDepthMask(GL_FALSE);glActiveTexture(GL_TEXTURE0);
+    for(const auto& b:batches){glBlendFunc(GL_SRC_ALPHA,b.additive?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);glBindTexture(GL_TEXTURE_2D,textures[b.texture]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glDrawArrays(GL_TRIANGLES,b.start,b.count);}
+    glDepthMask(GL_TRUE);glDisable(GL_BLEND);
 }
 static void render() {
     if(driveRunning){
@@ -73,6 +108,7 @@ static void render() {
     if(activeScene==101&&vehicle){at=vehicle->pos+Vector(0,.75f,0);auto z=*MatrixGetZVector(vehicle->dir);angle+=std::atan2(z.x,z.z)+float(PI);}
     tVector3 eye=at+Vector(std::sin(angle)*std::cos(pitch),std::sin(pitch),std::cos(angle)*std::cos(pitch))*distance;
     float view[16],projection[16];lookAt(view,eye,at);perspective(projection,float(width)/height);
+    soundEye=eye;soundRight=Vector(view[0],view[4],view[8]);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
     glUniform1f(fogLoc,activeScene<100?0.f:.0006f);
     // Opaque before coarse preview blending. Cutout/depth classification is deferred.
@@ -121,6 +157,7 @@ static void render() {
             glBindVertexArray(g.vao);glDrawArrays(GL_TRIANGLES,d.first,d.count);
         }
     }
+    if(activeScene==101&&vehicle)renderParticles(view,projection,eye);
     glDepthMask(GL_TRUE);++frames;
 }
 extern "C" {
@@ -199,6 +236,33 @@ EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
     float v[]={e->pos.x,e->pos.y,e->pos.z,(~e->velo)*3.6f,p->rpm,float(p->gear),float(gFrameCount),float(contact),p->brake,p->throttle,p->steering,float(drivePaused),std::max(0.f,float(kStartGameDelaySeconds)-float(gFrameCount)/float(kFPS)),float(driveClock.droppedSeconds())};
     std::copy(v,v+14,driveResult);return driveResult;
 }
+EMSCRIPTEN_KEEPALIVE void rl_bind_particle(const char* name,int texture){int ref=FileGetReference(const_cast<char*>(name));if(ref>=0&&texture>=0&&texture<int(textures.size()))particleTextures[ref]=texture;}
+EMSCRIPTEN_KEEPALIVE int rl_particle_count(){return int(PortableParticles().size());}
+EMSCRIPTEN_KEEPALIVE void rl_particles_enable(int enabled){PortableParticlesEnable(enabled!=0);}
+EMSCRIPTEN_KEEPALIVE const float* rl_hud_state(){
+    static float out[9];auto* e=PortableVehicle();if(!e)return nullptr;auto& p=*static_cast<tCarPhysics*>(e->physics);auto* opp=PortableRaceCar(1);
+    float v[]={p.car.maxRPM,p.damage/kFatalDamage,MatrixGetZVector(e->dir)->x,MatrixGetZVector(e->dir)->z,opp?opp->pos.x:0.f,opp?opp->pos.z:0.f,float(opp!=nullptr),p.throttle,p.brake};std::copy(v,v+9,out);return out;
+}
+EMSCRIPTEN_KEEPALIVE const float* rl_audio_state(int actor){
+    static float out[17];auto* e=PortableRaceCar(actor);if(!e||!gSurfaceTypes)return nullptr;const auto& p=*static_cast<tCarPhysics*>(e->physics);const auto& c=p.car;
+    float rpm=(p.rpm-c.jerkRPM)/(c.maxRPM-c.jerkRPM),slide=0;
+    for(int i=0;i<c.numWheels;i++){int s=p.wheels[i].surfaceType;if(s>=0&&s<gSurfaceTypes->numTypes&&gSurfaceTypes->types[s].soundEnable)slide+=p.wheels[i].slipVelo/c.numWheels;}
+    int surface=p.wheels[0].surfaceType;if(surface<0||surface>=gSurfaceTypes->numTypes||!gSurfaceTypes->types[surface].soundEnable)slide=0;bool echo=surface>=0&&surface<gSurfaceTypes->numTypes&&gSurfaceTypes->types[surface].soundEcho;
+    float v[]={1.5f*(c.zeroRPMSoundGain+rpm*(c.fullRPMSoundGain-c.zeroRPMSoundGain))*(c.zeroThrottleSoundGain+p.throttle*(c.fullThrottleSoundGain-c.zeroThrottleSoundGain)),
+        (c.zeroRPMSoundPitch+rpm*(c.fullRPMSoundPitch-c.zeroRPMSoundPitch))*(c.zeroThrottleSoundPitch+p.throttle*(c.fullThrottleSoundPitch-c.zeroThrottleSoundPitch)),
+        std::clamp((slide-.9f)/3.1f,0.f,1.f)*2,.85f+.4f*std::clamp((slide-1.2f)/13.8f,0.f,1.f),
+        std::min((~e->velo)/60.f,1.f)*2.5f,1.f+.6f*std::min((~e->velo)/100.f,1.f),float(echo),e->pos.x,e->pos.y,e->pos.z,float(actor==0),soundEye.x,soundEye.y,soundEye.z,soundRight.x,soundRight.y,soundRight.z};
+    for(int i=0;i<17;i++)out[i]=std::isfinite(v[i])?v[i]:0;return out;
+}
+EMSCRIPTEN_KEEPALIVE const char* rl_skid_sound(int actor){
+    auto* e=PortableRaceCar(actor);if(!e||!gSurfaceTypes)return "";const auto& p=*static_cast<tCarPhysics*>(e->physics);int surface=p.wheels[0].surfaceType;
+    if(surface<0||surface>=gSurfaceTypes->numTypes)return "";int ref=gSurfaceTypes->types[surface].skidSound;return ref>=0?FileGetName(ref):"";
+}
+EMSCRIPTEN_KEEPALIVE int rl_sound_event_count(){return int(PortableSoundEvents().size());}
+EMSCRIPTEN_KEEPALIVE const char* rl_sound_event_name(int index){const auto& q=PortableSoundEvents();return index>=0&&index<int(q.size())?FileGetName(q[index].reference):"";}
+EMSCRIPTEN_KEEPALIVE int rl_sound_event_actor(int index){const auto& q=PortableSoundEvents();return index>=0&&index<int(q.size())?q[index].actor:0;}
+EMSCRIPTEN_KEEPALIVE float rl_sound_event_volume(int index){const auto& q=PortableSoundEvents();return index>=0&&index<int(q.size())?q[index].volume:0;}
+EMSCRIPTEN_KEEPALIVE void rl_sound_events_clear(){PortableClearSoundEvents();}
 EMSCRIPTEN_KEEPALIVE int rl_record_lap_frames(int lap){return PortableRecordLapFrames(lap);}
 EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
     if(!PortableVehicle())return nullptr;auto r=PortableVehicleRace();

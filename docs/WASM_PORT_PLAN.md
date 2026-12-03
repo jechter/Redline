@@ -236,3 +236,8 @@ Preserve useful gameplay message concepts, but version and bounds-check a new ex
 - **Reference evidence:** if the original Mac game can still run, record a stock lap and capture menus, car selection, shadows, rain/night/fog, audio loops and replay behavior. That gives a stronger parity target than code inspection alone.
 
 **Immediate next action:** extend two-track demand-loaded selection to additional stock tracks and point-to-point/weather modes, then restore original menu/progression flows, replay and browser audio incrementally. Browser-local selections and scoped human personal-best laps now persist; this is not yet original config/progression parity. City and High Speed Loop now have normal/reverse full-lap, track-switch and failure-retry acceptance coverage. Original AI and car-to-car fixtures are now running; keep online/SDK integrations disabled and retain the deferred whole-renderer alpha/depth work. See `PORT_STATUS.md` for measured coverage, numeric drift and remaining gates.
+
+
+### Milestone 10 update
+
+Initial original-simulation particle effects, racing instruments/minimap and gesture-unlocked original-sample Web Audio are implemented; see `PORT_STATUS.md` for bounds, decoder evidence and limitations. Cosmetic RNG is independent and effects on/off physics parity is tested. Continue with broader track/mode coverage and renderer/audio fidelity; defer the global tire cutout/depth correction as previously agreed.

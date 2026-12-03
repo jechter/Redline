@@ -5,10 +5,16 @@
 #include "entities.h"
 #include "fileio.h"
 #include <cstring>
-void ParticlesInitDef(tParticlesDef* def){std::memset(def,0,sizeof(*def));}
-void ParticlesCreate(float,tVector3,tVector3,tParticlesDef*){}
+#include "effects_runtime.h"
+#include "vehicle_runtime.h"
+#include <cmath>
+#include <algorithm>
 int TracksAdd(tVector3,tVector3,tVector3,float,int,float,int){return 0;}
-void CarPlayCrashNoise(tGameEntity*,tFileRef,float){}
+namespace {std::vector<SoundEvent> events;}
+void PortableSoundEvent(int reference,float volume,int actor){if(reference>=0&&std::isfinite(volume)&&volume>0&&events.size()<64)events.push_back({reference,std::min(volume,4.f),actor});}
+const std::vector<SoundEvent>& PortableSoundEvents(){return events;}
+void PortableClearSoundEvents(){events.clear();}
+void CarPlayCrashNoise(tGameEntity* e,tFileRef sound,float volume){for(int i=0;i<PortablePlayerCount();i++)if(PortableRaceCar(i)==e){PortableSoundEvent(sound,volume,i);break;}}
 void FFBJolt(float,float,float){}
 void TextPrintfToBufferFormatedFading(tVector2,float,int,float,float,const char*,...){}
 // Online records and ghost recording remain disabled in the offline session.

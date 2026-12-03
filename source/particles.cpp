@@ -1,7 +1,9 @@
 //particles.cpp
 //game's particle engine, for smoke, sparks, rain, etc..
 
+#ifndef REDLINE_PORTABLE
 #include <OpenGL/gl.h>
+#endif
 #include <math.h>
 #include "vectors.h"
 #include "gamemem.h"
@@ -19,6 +21,20 @@
 #include "fileio.h"
 #include "collision.h"
 #include "roads.h"
+
+#ifdef REDLINE_PORTABLE
+#include "../platform/effects_runtime.h"
+#define nil nullptr
+#include <algorithm>
+#include <cmath>
+static bool portableEnabled=true;
+static int portableAllocated=0;
+static std::uint32_t visualRandom=1;
+static float VisualRandom(float min,float max){visualRandom^=visualRandom<<13;visualRandom^=visualRandom>>17;visualRandom^=visualRandom<<5;return min+(max-min)*(double(visualRandom)/4294967296.0);}
+// Cosmetic draws must not consume the vehicle/AI random stream.
+#define RandomFl VisualRandom
+#define RandomProb(prob) (VisualRandom(0,1)<(prob))
+#endif
 
 //a single particle
 typedef struct{
@@ -61,10 +77,18 @@ float gCameraTunnel=0;
 //to 2 with a probility of 60% and to 1 with a probility of 40%).
 void ParticlesCreate(float quantity,tVector3 pos,tVector3 velo,tParticlesDef *def)
 {
+#ifdef REDLINE_PORTABLE
+    if(!portableEnabled||!std::isfinite(quantity)||quantity<=0||!std::isfinite(def->maxLife)||def->maxLife<=0||def->maxLife>30)return;
+    if(portableAllocated>=4096)return;
+    quantity=std::min(quantity,float(std::min(128,4096-portableAllocated)));
+#endif
 	//round quantity
 	float iQuan=floor(quantity);
 	int numParticles=iQuan+(RandomProb(quantity-iQuan)?1:0);
 	if(numParticles<=0) return;
+#ifdef REDLINE_PORTABLE
+    portableAllocated+=numParticles;
+#endif
 	
 	//allocate particleListEntry
 	tParticleListEntry *particleListEntry;
@@ -89,6 +113,7 @@ void ParticlesCreate(float quantity,tVector3 pos,tVector3 velo,tParticlesDef *de
 
 
 //adds an entry to the screen particle list
+#ifndef REDLINE_VEHICLE_LAB
 void ScreenParticleCreate(tVector3 pos,float gravity,float size,int texture,float maxLife,float life)
 {
 	//are there still any screen particles free?
@@ -115,6 +140,7 @@ void ScreenParticleCreate(tVector3 pos,float gravity,float size,int texture,floa
 	}
 }
 
+#endif
 void ParticlesInitDef(tParticlesDef *def)
 {
 	def->sprite=FileGetReference("null.raw");
@@ -138,6 +164,7 @@ void ParticlesInitDef(tParticlesDef *def)
 }
 
 //Draw the particle list
+#ifndef REDLINE_VEHICLE_LAB
 void DrawParticleList()
 {
 	tParticleListEntry *particleListEntry=gParticleList;
@@ -357,6 +384,7 @@ void CreateEnvironmentalParticles()
 
 
 //runs through the particle list, moving all the particles as required.
+#endif
 void ProcessParticleList()
 {
 	tParticleListEntry *particleListEntry=gParticleList;
@@ -371,6 +399,9 @@ void ProcessParticleList()
 		{
 			*lastEntry=(tParticleListEntry*)particleListEntry->next;
 			tParticleListEntry *next=(tParticleListEntry*)particleListEntry->next;
+			#ifdef REDLINE_PORTABLE
+            portableAllocated-=particleListEntry->numParticles;
+            #endif
 			MemoryFreeBlock(particleListEntry);
 			particleListEntry=next;
 		}
@@ -389,6 +420,7 @@ void ProcessParticleList()
 					//decrement lifetiem
 					particleListEntry->particles[i].life-=kFrameTime;
 					
+#ifndef REDLINE_VEHICLE_LAB
 					//can the particle leave traces on the screen? (such as water clouds)
 					if(particleListEntry->def.screenTexture!=-1&&gCameraMode!=kCameraCockpit)
 						//is particle within 1 meter of camera?
@@ -400,6 +432,7 @@ void ProcessParticleList()
 							//and kill the impacted particle
 							particleListEntry->particles[i].life=0;
 						}
+#endif
 				}
 				
 			//jump to next particle.
@@ -412,6 +445,7 @@ void ProcessParticleList()
 
 
 //runs through the screen particle list, moving all the particles as required.
+#ifndef REDLINE_VEHICLE_LAB
 void ProcessScreenParticleList()
 {
 	tScreenParticleListEntry *screenParticleListEntry=gScreenParticleList;
@@ -466,9 +500,16 @@ void ParticlesClearScreen()
 	}
 }
 
+#else
+void ParticlesProcess(){ProcessParticleList();}
+void ParticlesClearScreen(){}
+#endif
 void ParticlesClear()
 {
 	ParticlesClearScreen();
+#ifdef REDLINE_PORTABLE
+    portableAllocated=0;
+#endif
 
 	tParticleListEntry *particleListEntry=gParticleList;
 	tParticleListEntry **lastEntry=&gParticleList;
@@ -482,3 +523,18 @@ void ParticlesClear()
 	}
 }
 
+
+#ifdef REDLINE_PORTABLE
+void PortableParticlesReset(std::uint32_t seed){ParticlesClear();visualRandom=seed^0x9e3779b9u;if(!visualRandom)visualRandom=1;}
+void PortableParticlesEnable(bool enabled){portableEnabled=enabled;if(!enabled)ParticlesClear();}
+bool PortableParticlesEnabled(){return portableEnabled;}
+const std::vector<EffectParticle>& PortableParticles(){
+    static std::vector<EffectParticle> out;out.clear();
+    for(auto* batch=gParticleList;batch;batch=static_cast<tParticleListEntry*>(batch->next))for(int i=0;i<batch->numParticles;i++){
+        const auto& p=batch->particles[i];const auto& d=batch->def;if(p.life<=0)continue;
+        float fraction=std::clamp(p.life/d.maxLife,0.f,1.f),size=d.grow?1-fraction:1;
+        out.push_back({p.pos,p.velo,d.xSize*size,d.ySize*size,d.r*d.brightness,d.g*d.brightness,d.b*d.brightness,d.a*fraction,d.sprite,bool(d.veloRotation)});
+    }
+    return out;
+}
+#endif

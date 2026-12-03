@@ -14,6 +14,7 @@ import re
 import struct
 import sys
 from formats import model, road, texture_levels
+from audio import wav
 from inspect_package import index_package, decoder
 
 
@@ -181,6 +182,12 @@ def main():
         if reader:
             reader(b.get(e['name']));validation[ext]=validation.get(ext,0)+1
     b.used={}
+    audio={}
+    # Convert the original samples once; browsers fetch/decode them only after a gesture.
+    sound_names=[e['name'] for e in b.entries.values() if e['name'].endswith('.wav.ima')]
+    for name in sound_names:
+        encoded,info=wav(b.get(name));path=f'audio-{len(audio)}.wav';(b.output/path).write_bytes(encoded)
+        audio[name]=dict(file=path,**info)
     cars=[]
     for name in ['500gt.car','mini.car','diablo.car']:
         fields,records=definition(b.get(name));objects=[b.instance(text(fields['model']))]
@@ -190,7 +197,7 @@ def main():
             w=records[i];pos=vec(w['wheels.pos']);radius=float(w['wheels.radius'])
             objects.append(b.instance(text(w['wheels.model']),pos,(0,180 if pos[0]>0 else 0,0),
                                       (float(w['wheels.width']),radius,radius),int(w.get('wheels.texture','0'))))
-        cars.append(dict(name=text(fields['carName']),source=name,objects=objects))
+        cars.append(dict(name=text(fields['carName']),source=name,objects=objects,audio={k:b.resolve(text(fields[k])) for k in ['engineSample','hallSample']}))
     tracks=[]
     for source in ['city2.mapinfo','highspeed.mapinfo']:
         fields,records=definition(b.get(source));objects=[]
@@ -210,8 +217,9 @@ def main():
         bounds=[(min(p[i] for p in path),max(p[i] for p in path)) for i in range(3)]
         center=[sum(axis)/2 for axis in bounds]
         tracks.append(dict(name=text(fields['name']),source=source,objects=objects,
-                           center=center,distance=900,probe=90.5))
-    result=dict(version=3,cars=cars,tracks=tracks,
+                           center=center,distance=900,probe=90.5,mapPath=[[p[0],p[2]] for p in path]))
+    effects={name:b.texture(name) for name in ['spark.pct','exhaustsmoke.pct','exhaustfire.pct','smoke.pct','dirt.pct']}
+    result=dict(version=4,cars=cars,tracks=tracks,effects=effects,audio=audio,
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)
     (args.output/'scene.json').write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')

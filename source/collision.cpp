@@ -188,7 +188,12 @@ void MakeSparks(tVector3 pos,float amount)
 	def.maxLife=0.4;
 	def.xSize=0.05;def.ySize=0.4;
 	def.veloRotation=true;
-	ParticlesCreate(amount*kFrameTime,pos,Vector(0,0,0),&def);	
+#ifdef REDLINE_PORTABLE
+    // All collision callers already convert their per-second rate to this tick.
+    ParticlesCreate(amount,pos,Vector(0,0,0),&def);
+#else
+	ParticlesCreate(amount*kFrameTime,pos,Vector(0,0,0),&def);
+#endif
 }
 
 //makes squeak and crash noises for carEntity colliding with something at fVeloDiff
