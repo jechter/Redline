@@ -1,8 +1,8 @@
-# Port status — bidirectional racing with local saves
+# Port status — racing, effects and depth-correct transparency
 
-Current: the two-track normal/reverse race slice now remembers selections and saves eligible personal-best laps locally. See **Milestone 09** below for persistence scope, storage-failure handling and tests. Earlier sections retain the reports for their respective implementation milestones.
+Current: **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
 
-## Working now
+## Initial preview: working at that milestone
 
 - Root CMake build with explicit native-tool and wasm-preview targets; no proprietary headers or libraries in either target.
 - Original `vectors.cpp` compiled for both native and wasm, with a small `REDLINE_PORTABLE` allocation/block-copy seam. Historical Mac behavior remains under the other branch. `vectors.h` now includes the math declarations it used to inherit from the prefix header.
@@ -350,3 +350,32 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_effects.cjs
 ```
 
 Generated manifest is now **v4**; rebuild assets and frontend together. The deployable bundle is ~80.2 MiB (101 meshes, 143 textures, 46 WAV samples); audio is lazy, not an extra startup preload. This is an initial presentation milestone, not complete renderer/audio parity or an original-Mac reference validation.
+
+
+## Milestone 11 — global mesh transparency/depth correction
+
+The previously deferred wheel artifact was reproduced in a close side view: the inside of the double-sided wheel material rendered over the nearer outside rim because the whole alpha group blended without depth writes. Correcting material fragment coverage and ordering fixes that view without changing wheel orientation, winding, suspension, steering or rotation.
+
+### Renderer changes
+
+1. Ordinary opaque faces and explicit alpha-test faces render with depth writes. Force-opaque source face flags continue to clear alpha use; no alpha intent is inferred from filenames.
+2. Every alpha material gets a depth-writing **solid-core** pass: alpha >= 254.5/255. Transparent holes never write depth. The half-code-value tolerance only treats essentially full-opacity texels as solid; it is not a blanket 0.5 cutoff that would destroy glass and antialiased foliage.
+3. Remaining nonzero, soft-alpha fragments blend with depth testing and **no depth writes**. The solid/fringe tests are complementary, so a fragment is not blended twice. Original explicit alpha-test uses `alpha > 0.5`, including when combined with alpha blending.
+4. Mesh triangles are sorted globally by transformed centroid **view-space depth**, stable for ties, across materials, instances and actors. Sorting is recomputed for camera/actor motion. A streamed shared index buffer batches adjacent triangles from the same instance without copying or reuploading vertex data. Mesh uploads retain one centroid/triangle; original actor/wheel matrices are resolved once per visible draw and reused across passes.
+
+Mesh/draw entry points reject incomplete triangles, nonfinite position centroids and nonfinite static transforms. Read-only render counters expose opaque/core draw counts, submitted alpha triangles, blend batches and visible instances. Asset manifest v4, original payloads, local-record ruleset and all simulation code are unchanged.
+
+### Verification
+
+- Native and Clang ASan/UBSan CTest **12/12**, plus native/wasm stock physics, road, scenery, AI and 14 full-lap/soak trace fixtures pass with the existing numeric tolerances.
+- `tests/browser_rendering.cjs` reads **real WebGL framebuffer pixels** for near/far opaque alpha texels in a single double-sided group, zero-alpha holes, soft glass ordering within one mesh and across translated instances, explicit alpha-test and force-opaque faces. Reversing the camera reverses glass ordering. All three stock cars are orbited from both sides with no GL errors.
+- The same GPU fixtures fail against milestone 10 as a negative control: a farther opaque surface incorrectly wins, and glass layers follow submission order. Before/after wheel screenshots also show the outer rim now winning over the inside; they are development proof, not an original-Mac reference comparison.
+- Existing browser smoke, effects/audio, track/cache/failure-retry, direction and local-profile suites pass. A real-time reverse High Speed AI lap still completes in **76.693 s** simulated time with no recovery and finish/frozen-clock/reset checks.
+
+```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_rendering.cjs
+```
+
+### Remaining and next
+
+Triangle-centroid sorting is not order-independent transparency: intersecting/cyclic transparent surfaces can still require splitting or a more advanced technique. Particles retain their separate sorted pass rather than a unified mesh/particle transparency queue. Full physical-GPU/cross-browser performance and original-Mac visual parity remain unverified. Next: lighting/shadows and persistent tire skid marks, then wider stock-track/multi-opponent coverage and horn/turbo/Doppler audio. The old blanket deferral of tire alpha/depth work is now resolved for this milestone; no wheel flipping was introduced.

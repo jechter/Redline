@@ -1,4 +1,4 @@
-// M1/M2 diagnostic renderer. This is not the race simulation or a GL emulator.
+// Browser renderer for original geometry and transforms; simulation lives separately.
 #include <GLES3/gl3.h>
 #include <emscripten.h>
 #include <emscripten/html5.h>
@@ -15,19 +15,23 @@
 #include "fixed_step.h"
 #include "effects_runtime.h"
 #include "roads.h"
+#include "render_policy.h"
 #include <map>
 #include "fileio.h"
 #include "carphysics.h"
 #include <string>
 #include <stdexcept>
 
-struct Geometry { GLuint vao, vbo; int vertices; };
+struct Geometry { GLuint vao, vbo; int vertices; std::vector<tVector3> triangleCenters; };
 struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1,track=-1; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static std::vector<Draw> draws;
 static GLuint program, white;
-static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc;
+static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, phaseLoc;
+static GLuint transparentIndices=0;
+// Opaque draws, solid-alpha draws, alpha triangles, blend batches, visible instances.
+static unsigned renderStats[5]={};
 static int activeScene=0, width=1,height=1;
 static float yaw=0.7f,pitch=0.3f,distance=7;
 static tVector3 target={0,0.65f,0};
@@ -111,52 +115,91 @@ static void render() {
     soundEye=eye;soundRight=Vector(view[0],view[4],view[8]);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
     glUniform1f(fogLoc,activeScene<100?0.f:.0006f);
-    // Opaque before coarse preview blending. Cutout/depth classification is deferred.
-    for(int pass=0;pass<2;++pass) {
-        if(pass) {glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}
-        else {glDisable(GL_BLEND);glDepthMask(GL_TRUE);}
-        for(const auto& d:draws) {
-            auto* actor=activeScene==101&&d.actor>=0?PortableRaceCar(d.actor):nullptr;
-            bool moving=actor!=nullptr;
-            bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
-            bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
-            if(!visible||bool(d.flags&2)!=bool(pass)||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
-            const auto& g=meshes[d.mesh];
-            tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
-            if(moving){
-                if(d.part>=0){
-                    const auto& p=*static_cast<tCarPhysics*>(actor->physics);int i=d.part;
-                    const auto& wheel=p.car.wheels[i];const auto& state=p.wheels[i];
-                    float sign=wheel.pos.x<0?-1.f:1.f;tMatrix3 orientation;MatrixIdentity(orientation);
-                    // Same wheel transform sequence as the original rendercar.cpp.
-                    MatrixScale(orientation,wheel.width,wheel.radius,wheel.radius);
-                    MatrixRotX(orientation,-sign*state.rotation);
-                    MatrixRotY(orientation,(wheel.pos.x<0?0:float(PI))+state.angle);
-                    MatrixRotZ(orientation,-sign*wheel.tilt);MatrixMult(orientation,actor->dir,orientation);
-                    MatrixIdentity(model);MatrixMult(model,orientation,model);
-                    tVector3 pos=wheel.pos;pos.y-=state.suspension;pos=pos*actor->dir+actor->pos;
-                    MatrixTranslateVector(model,pos);
-                    for(int row=0;row<3;row++){float length=(orientation[row][0]*orientation[row][0]+orientation[row][1]*orientation[row][1]+orientation[row][2]*orientation[row][2]);for(int col=0;col<3;col++)normals[row][col]=orientation[row][col]/length;}
-                }else{MatrixMult(model,actor->dir,model);MatrixTranslateVector(model,actor->pos);MatrixMult(normals,actor->dir,normals);}
+    struct PreparedDraw {const Draw* source;tMatrix4 model;tMatrix3 normals;};
+    static std::vector<PreparedDraw> prepared;prepared.clear();
+    static std::vector<redline::TransparentTriangle> transparent;transparent.clear();
+    std::fill(renderStats,renderStats+5,0u);
+    // Resolve every world/actor transform once; the same matrices feed all passes.
+    for(const auto& d:draws){
+        auto* actor=activeScene==101&&d.actor>=0?PortableRaceCar(d.actor):nullptr;
+        bool moving=actor!=nullptr;
+        bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
+        bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
+        if(!visible||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
+        PreparedDraw item{};item.source=&d;
+        tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
+        if(moving){
+            if(d.part>=0){
+                const auto& p=*static_cast<tCarPhysics*>(actor->physics);int i=d.part;
+                const auto& wheel=p.car.wheels[i];const auto& state=p.wheels[i];
+                float sign=wheel.pos.x<0?-1.f:1.f;tMatrix3 orientation;MatrixIdentity(orientation);
+                // Same wheel transform sequence as the original rendercar.cpp.
+                MatrixScale(orientation,wheel.width,wheel.radius,wheel.radius);
+                MatrixRotX(orientation,-sign*state.rotation);
+                MatrixRotY(orientation,(wheel.pos.x<0?0:float(PI))+state.angle);
+                MatrixRotZ(orientation,-sign*wheel.tilt);MatrixMult(orientation,actor->dir,orientation);
+                MatrixIdentity(model);MatrixMult(model,orientation,model);
+                tVector3 pos=wheel.pos;pos.y-=state.suspension;pos=pos*actor->dir+actor->pos;
+                MatrixTranslateVector(model,pos);
+                for(int row=0;row<3;row++){float length=(orientation[row][0]*orientation[row][0]+orientation[row][1]*orientation[row][1]+orientation[row][2]*orientation[row][2]);for(int col=0;col<3;col++)normals[row][col]=orientation[row][col]/length;}
+            }else{MatrixMult(model,actor->dir,model);MatrixTranslateVector(model,actor->pos);MatrixMult(normals,actor->dir,normals);}
+        }
+        if(activeScene==101&&d.scene==100&&d.mapObject>=0){
+            if(auto* obj=PortableMapEntity(d.mapObject)){
+                MatrixIdentity(model);MatrixMult(model,obj->dir,model);MatrixTranslateVector(model,obj->pos);
+                MatrixCopy(obj->dir,normals);
             }
-            if(activeScene==101&&d.scene==100&&d.mapObject>=0){
-                if(auto* obj=PortableMapEntity(d.mapObject)){
-                    MatrixIdentity(model);MatrixMult(model,obj->dir,model);MatrixTranslateVector(model,obj->pos);
-                    MatrixCopy(obj->dir,normals);
-                }
-            }
-            glUniformMatrix4fv(modelLoc,1,GL_FALSE,&model[0][0]);
-            glUniformMatrix3fv(normalLoc,1,GL_FALSE,&normals[0][0]);glUniform1i(flagsLoc,d.flags);
-            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
-            // Legacy model winding is preserved; only explicitly double-sided
-            // materials bypass culling.
-            if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
-            glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,d.light<0?white:textures[d.light]);
-            glBindVertexArray(g.vao);glDrawArrays(GL_TRIANGLES,d.first,d.count);
+        }
+        std::memcpy(item.model,model,sizeof(model));std::memcpy(item.normals,normals,sizeof(normals));
+        prepared.push_back(item);
+        if(redline::UsesAlpha(d.flags))for(int first=d.first;first<d.first+d.count;first+=3){
+            const auto& c=meshes[d.mesh].triangleCenters[first/3];
+            float x=c.x*model[0][0]+c.y*model[1][0]+c.z*model[2][0]+model[3][0];
+            float y=c.x*model[0][1]+c.y*model[1][1]+c.z*model[2][1]+model[3][1];
+            float z=c.x*model[0][2]+c.y*model[1][2]+c.z*model[2][2]+model[3][2];
+            transparent.push_back({redline::CameraDepth(view,x,y,z),prepared.size()-1,unsigned(first)});
         }
     }
+    auto bindDraw=[&](const PreparedDraw& item){
+        const auto& d=*item.source;
+        glUniformMatrix4fv(modelLoc,1,GL_FALSE,&item.model[0][0]);
+        glUniformMatrix3fv(normalLoc,1,GL_FALSE,&item.normals[0][0]);glUniform1i(flagsLoc,d.flags);
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
+        if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,d.light<0?white:textures[d.light]);
+        glBindVertexArray(meshes[d.mesh].vao);
+    };
+    glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDisable(GL_BLEND);glDepthMask(GL_TRUE);
+    // Ordinary opaque/explicit alpha-test materials, then opaque texels of every
+    // alpha material. Zero-alpha holes never write depth; no tire-specific rules.
+    for(int phase=0;phase<2;phase++){
+        glUniform1i(phaseLoc,phase);
+        for(const auto& item:prepared){const auto& d=*item.source;if(redline::UsesAlpha(d.flags)!=(phase==1))continue;
+            bindDraw(item);glDrawArrays(GL_TRIANGLES,d.first,d.count);++renderStats[phase];
+        }
+    }
+    std::stable_sort(transparent.begin(),transparent.end(),redline::FartherFirst);
+    // One streamed index buffer preserves global triangle order while combining
+    // adjacent triangles from the same instance into a draw (no vertex copies).
+    static std::vector<std::uint32_t> indices;indices.clear();indices.reserve(transparent.size()*3);
+    for(const auto& t:transparent)for(unsigned i=0;i<3;i++)indices.push_back(t.first+i);
+    if(!transparent.empty()){
+        if(!transparentIndices)glGenBuffers(1,&transparentIndices);
+        // Use the last bound VAO here; bindDraw reattaches this shared EBO below.
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,transparentIndices);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER,indices.size()*sizeof(std::uint32_t),indices.data(),GL_STREAM_DRAW);
+        glUniform1i(phaseLoc,2);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);
+        for(size_t begin=0;begin<transparent.size();){size_t end=begin+1;
+            while(end<transparent.size()&&transparent[end].draw==transparent[begin].draw)++end;
+            bindDraw(prepared[transparent[begin].draw]);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,transparentIndices);
+            glDrawElements(GL_TRIANGLES,int((end-begin)*3),GL_UNSIGNED_INT,reinterpret_cast<void*>(begin*3*sizeof(std::uint32_t)));
+            ++renderStats[3];begin=end;
+        }
+    }
+    renderStats[2]=unsigned(transparent.size());renderStats[4]=unsigned(prepared.size());
+    glDepthMask(GL_TRUE);glDisable(GL_BLEND);glActiveTexture(GL_TEXTURE0);
     if(activeScene==101&&vehicle)renderParticles(view,projection,eye);
     glDepthMask(GL_TRUE);++frames;
 }
@@ -314,22 +357,27 @@ n=normalMatrix*normal;texcoord=uv;lightcoord=uv2;})";
     const char* fs=R"(#version 300 es
 precision highp float;
 in vec3 n;in vec2 texcoord;in vec2 lightcoord;in float depth;
-uniform sampler2D diffuseMap,lightMap;uniform int flags;uniform float fogDensity;
+uniform sampler2D diffuseMap,lightMap;uniform int flags,phase;uniform float fogDensity,solidAlpha;
 out vec4 color;
-void main(){vec4 c=texture(diffuseMap,texcoord);if((flags&16)!=0&&c.a<0.5)discard;
+void main(){vec4 c=texture(diffuseMap,texcoord);
+if((flags&16)!=0&&c.a<=0.5)discard;
+// Exact complement between the depth-writing solid core and blended fringe.
+if(phase==1&&c.a<solidAlpha)discard;
+if(phase==2&&(c.a<=0.0||c.a>=solidAlpha))discard;
 float light=(flags&2048)!=0?1.0:0.55+0.45*abs(dot(normalize(n),normalize(vec3(.4,.8,.5))));
 vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*light;
 
 if((flags&16777216)!=0)rgb=vec3(.1,.95,.7);
 float fog=1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,vec3(.46,.62,.72),fog);
-color=vec4(rgb,(flags&2)!=0?c.a:1.0);})";
+color=vec4(rgb,phase==2?c.a:1.0);})";
     GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return 0;
     program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);
     glDeleteShader(v);glDeleteShader(f);GLint ok;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)return 0;
     glUseProgram(program);
     viewLoc=glGetUniformLocation(program,"view");projLoc=glGetUniformLocation(program,"projection");
     modelLoc=glGetUniformLocation(program,"model");normalLoc=glGetUniformLocation(program,"normalMatrix");
-    flagsLoc=glGetUniformLocation(program,"flags");fogLoc=glGetUniformLocation(program,"fogDensity");
+    flagsLoc=glGetUniformLocation(program,"flags");phaseLoc=glGetUniformLocation(program,"phase");fogLoc=glGetUniformLocation(program,"fogDensity");
+    glUniform1f(glGetUniformLocation(program,"solidAlpha"),redline::kSolidAlpha);
     glUniform1i(glGetUniformLocation(program,"diffuseMap"),0);glUniform1i(glGetUniformLocation(program,"lightMap"),1);
     glGenTextures(1,&white);glBindTexture(GL_TEXTURE_2D,white);uint8_t pixel[4]={255,255,255,255};
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
@@ -354,17 +402,21 @@ EMSCRIPTEN_KEEPALIVE int rl_texture(int w,int h,const uint8_t* pixels) {
     textures.push_back(id);return int(textures.size()-1);
 }
 EMSCRIPTEN_KEEPALIVE int rl_mesh(const float* vertices,int count) {
-    if(count<=0||count>3000000)return -1;
-    Geometry g;g.vertices=count;glGenVertexArrays(1,&g.vao);glBindVertexArray(g.vao);
+    if(count<=0||count>3000000||count%3)return -1;
+    Geometry g;g.vertices=count;g.triangleCenters.reserve(count/3);
+    for(int i=0;i<count;i+=3){tVector3 c{};for(int j=0;j<3;j++){const float* v=vertices+(i+j)*10;c=c+Vector(v[0],v[1],v[2])*(1.f/3);}
+        if(!std::isfinite(c.x)||!std::isfinite(c.y)||!std::isfinite(c.z))return -1;g.triangleCenters.push_back(c);}
+    glGenVertexArrays(1,&g.vao);glBindVertexArray(g.vao);
     glGenBuffers(1,&g.vbo);glBindBuffer(GL_ARRAY_BUFFER,g.vbo);
     glBufferData(GL_ARRAY_BUFFER,size_t(count)*40,vertices,GL_STATIC_DRAW);
     const int sizes[]={3,3,2,2},offsets[]={0,12,24,32};
     for(int i=0;i<4;i++){glEnableVertexAttribArray(i);glVertexAttribPointer(i,sizes[i],GL_FLOAT,GL_FALSE,40,reinterpret_cast<void*>(offsets[i]));}
-    meshes.push_back(g);return int(meshes.size()-1);
+    meshes.push_back(std::move(g));return int(meshes.size()-1);
 }
 EMSCRIPTEN_KEEPALIVE int rl_draw(int mesh,int first,int count,int tex,int light,int flags,int scene,const float* transform) {
-    if(mesh<0||mesh>=int(meshes.size())||first<0||count<0||first>meshes[mesh].vertices-count||
+    if(mesh<0||mesh>=int(meshes.size())||first<0||count<0||first%3||count%3||first>meshes[mesh].vertices-count||
        tex < -1 || light < -1 || tex>=int(textures.size()) || light>=int(textures.size()))return 0;
+    for(int i=0;i<9;i++)if(!std::isfinite(transform[i]))return 0;
     Draw d;d.mesh=mesh;d.first=first;d.count=count;d.texture=tex;d.light=light;d.flags=flags;d.scene=scene;
     tMatrix3 rotation;EulerAnglesToMatrix(Vector(transform[3],transform[4],transform[5])*float(kDegreeRadians),rotation);
     MatrixIdentity(d.model);MatrixMult(d.model,rotation,d.model);
@@ -380,5 +432,6 @@ EMSCRIPTEN_KEEPALIVE void rl_camera(int scene,float a,float b,float zoom,float x
     activeScene=scene;yaw=a;pitch=std::clamp(b,-1.45f,1.45f);distance=std::clamp(zoom,.3f,2000.f);target=Vector(x,y,z);
 }
 EMSCRIPTEN_KEEPALIVE unsigned rl_frames() {return frames;}
+EMSCRIPTEN_KEEPALIVE const unsigned* rl_render_stats(){return renderStats;}
 EMSCRIPTEN_KEEPALIVE int rl_gl_error(){return glGetError();}
 }
