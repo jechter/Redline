@@ -19,7 +19,7 @@
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; };
-struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1; tMatrix4 model; tMatrix3 normal; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1,track=-1; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static std::vector<Draw> draws;
@@ -35,7 +35,8 @@ static size_t probeDraw=SIZE_MAX;
 static float probeResult[10]={};
 static redline::FixedStepClock driveClock;
 static bool driveRunning=false,drivePaused=false,driveFault=false;
-static int driveCars[2]={0,-1};
+static int driveCars[2]={0,-1},selectedTrack=0;
+static const char* trackNames[]={"city2.mapinfo","highspeed.mapinfo"};
 static double lastDriveTime=0;
 static float driveResult[14]={},raceResult[20]={};
 
@@ -81,7 +82,8 @@ static void render() {
         for(const auto& d:draws) {
             auto* actor=activeScene==101&&d.actor>=0?PortableRaceCar(d.actor):nullptr;
             bool moving=actor!=nullptr;
-            bool visible=activeScene==101?(moving||(d.actor<0&&d.scene==100)):(d.actor<0&&d.scene==activeScene);
+            bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
+            bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
             if(!visible||bool(d.flags&2)!=bool(pass)||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
             const auto& g=meshes[d.mesh];
             tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
@@ -149,7 +151,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){
     if(car<0||car>2||opponent< -1||opponent>2)return 0;
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
     try{
-        PortableStartVehicle(names[car],"city2.mapinfo",12345,laps,opponent<0?nullptr:names[opponent],demo!=0);
+        PortableStartVehicle(names[car],trackNames[selectedTrack],12345,laps,opponent<0?nullptr:names[opponent],demo!=0);
         driveCars[0]=car;driveCars[1]=opponent;
         size_t originals=draws.size();
         for(int actor=0;actor<PortablePlayerCount();actor++)for(size_t i=0;i<originals;i++)if(draws[i].scene==driveCars[actor]){
@@ -162,6 +164,26 @@ EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){return rl_race_start(c
 EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
     driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
+}
+EMSCRIPTEN_KEEPALIVE int rl_select_track(int track){
+    if(track<0||track>=int(sizeof(trackNames)/sizeof(*trackNames))){runtimeError="Invalid track selection";return -1;}
+    try{
+        // Open first: backend rolls back on failure, preserving a paused race.
+        PortableOpenRoadWorld(trackNames[track],"daylight.env");
+        rl_drive_stop();selectedTrack=track;runtimeError.clear();return PortableRoadSegmentCount();
+    }catch(const std::exception& e){runtimeError=e.what();return -1;}
+}
+EMSCRIPTEN_KEEPALIVE int rl_track_count(){return int(sizeof(trackNames)/sizeof(*trackNames));}
+EMSCRIPTEN_KEEPALIVE const char* rl_track_source(int track){return track>=0&&track<rl_track_count()?trackNames[track]:"";}
+EMSCRIPTEN_KEEPALIVE int rl_track_draw_count(int track){
+    if(track<0||track>=rl_track_count())return 0;
+    return int(std::count_if(draws.begin(),draws.end(),[&](const Draw& d){return d.scene==100&&d.track==track&&d.actor<0;}));
+}
+EMSCRIPTEN_KEEPALIVE int rl_selected_track(){return selectedTrack;}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_track(int track){if(!draws.empty())draws.back().track=track;}
+EMSCRIPTEN_KEEPALIVE void rl_remove_track_draws(int track){
+    if(track<0||track>=rl_track_count())return;
+    draws.erase(std::remove_if(draws.begin(),draws.end(),[&](const Draw& d){return d.scene==100&&d.track==track&&d.actor<0;}),draws.end());
 }
 EMSCRIPTEN_KEEPALIVE int rl_race_draw_count(int actor){
     if(actor<0||actor>1)return 0;
@@ -186,7 +208,7 @@ EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}
 EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
-    try{PortableOpenRoadWorld("city2.mapinfo","daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
+    try{PortableOpenRoadWorld(trackNames[selectedTrack],"daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
     catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE const float* rl_road_probe(float sample){

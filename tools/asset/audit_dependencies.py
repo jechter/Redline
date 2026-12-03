@@ -22,7 +22,7 @@ def main():
     b=Bundle(args.package,args.decoder,args.output.parent)
     parser=(Path(__file__).resolve().parents[2]/'source/parser.cpp').read_text()
     file_fields={x.lower() for x in re.findall(r'TestForFile\("([^"]+)"',parser)}
-    roots=['500gt.car','city2.mapinfo','sunset.env','test.font']
+    roots=['500gt.car','city2.mapinfo','highspeed.mapinfo','sunset.env','test.font']
     pending=list(roots);seen=set();missing=[];edges=[]
     while pending:
         requested=pending.pop()

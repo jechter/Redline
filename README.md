@@ -1,6 +1,6 @@
 # Redline — WebAssembly port
 
-Original Redline sources, with a work-in-progress browser port. **The current build is an early local race—not the complete restored game.** Three stock cars can race on the City Short Circuit using the original tire, suspension, drivetrain, controls, road/scenery collision and checkpoint/lap routines at 75 Hz. Add one original-AI opponent, or watch an AI demo. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
+Original Redline sources, with a work-in-progress browser port. **The current build is an early local race—not the complete restored game.** Three stock cars can race on City Short Circuit or High Speed Loop using the original tire, suspension, drivetrain, controls, road/scenery collision and checkpoint/lap routines at 75 Hz. Add one original-AI opponent, or watch an AI demo. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
 
 ## Build the browser preview
 
@@ -17,9 +17,9 @@ python3 -m pip install -r tools/asset/requirements.txt
 python3 -m http.server 8080 --directory build/web
 ```
 
-Open <http://localhost:8080>. Click **Start race** to drive the selected car. Choose one or three laps; the session displays lap/race times and freezes on finish. Choose an **Opponent** to race another car, or **Driver → Watch original AI demo** to spectate. Changing these settings restarts the session. AI cars retain the original assisted AI physics; your manually driven car keeps full simulation. Hold **W/↑** for gas, **S/↓** for brake/reverse, **A/D or ←/→** to steer, and **Space** for the handbrake. **R** resets; **P** pauses. The original **5-second starting delay** is retained, and gears are automatic. Touch buttons are also available.
+Open <http://localhost:8080>. Choose a **Track**, then click **Start race** to drive the selected car. Choose one or three laps; the session displays lap/race times and freezes on finish. Choose an **Opponent** to race another car, or **Driver → Watch original AI demo** to spectate. Changing these settings restarts the session. AI cars retain the original assisted AI physics; your manually driven car keeps full simulation. Hold **W/↑** for gas, **S/↓** for brake/reverse, **A/D or ←/→** to steer, and **Space** for the handbrake. **R** resets; **P** pauses. The original **5-second starting delay** is retained, and gears are automatic. Touch buttons are also available.
 
-Car studio/city inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the city scene, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. The prototype loads ~42 MiB of generated scene data instead of the full 214 MB package. Asset generation is currently an offline build step; on-demand track bundles are still planned.
+Car studio/track inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the track inspector, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. Track geometry/textures load on demand and share a page-local GPU cache. City-first startup fetches ~42.4 MiB of assets; visiting both tracks fetches ~71.1 MiB cumulatively instead of the full 214 MB package. Asset generation remains an offline build step. Changing tracks restarts a running race; failed downloads retain the prior track and can be retried.
 
 In AgentsInTheCloud, start the HTTP server in a tmux session and open port 8080 in a Browser view. Serve **only `build/web`**, not the repository or private SDK/reference directories.
 
@@ -39,7 +39,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: new WebGL renderer and prototype driving/inspection UI.
-- Local-race limitations: one optional AI opponent, three cars and one track in the browser UI; no audio, replay, persistent records or full rendering parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Local-race limitations: one optional AI opponent, three cars and two tracks in the browser UI; no audio, replay, persistent records or full rendering parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.
@@ -53,8 +53,11 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 
 ```sh
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_smoke.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_tracks.cjs
 # Extended real-time AI full-lap/finish/reset acceptance (~85 seconds):
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_race.cjs
+# The same real-time acceptance on High Speed Loop:
+REDLINE_TRACK=1 NODE_PATH=/usr/local/lib/node_modules node tests/browser_race.cjs
 ```
 
 Full-simulation lap fixtures use a conservative test-only controller, not replacement force equations or teleports. The browser has no test speed cap. Native/wasm AI trajectories are bounded regressions, not lockstep/replay parity claims.

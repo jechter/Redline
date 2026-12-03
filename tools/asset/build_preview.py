@@ -191,20 +191,27 @@ def main():
             objects.append(b.instance(text(w['wheels.model']),pos,(0,180 if pos[0]>0 else 0,0),
                                       (float(w['wheels.width']),radius,radius),int(w.get('wheels.texture','0'))))
         cars.append(dict(name=text(fields['carName']),source=name,objects=objects))
-    fields,records=definition(b.get('city2.mapinfo'));objects=[]
-    for i in range(int(fields['numObjs'])):
-        obj=records.get(i,{})
-        if 'obj.model' not in obj:continue
-        # Preview daytime only. envFlags are masks, not object visibility defaults.
-        if int(obj.get('obj.envFlags','0'),0) and not int(obj['obj.envFlags'],0)&1:continue
-        name=text(obj['obj.model'])
-        if name.endswith('.ent'):
-            entity,_=definition(b.get(name)); name=text(entity['model'])
-        if not name.endswith('.mdl'):
-            b.warnings.append(f'unsupported scene object {name}');continue
-        instance=b.instance(name,vec(obj['obj.pos']),vec(obj['obj.dir']),variant=int(obj.get('obj.color','0')))
-        instance['mapObject']=i;objects.append(instance)
-    result=dict(version=2,cars=cars,track=dict(name=text(fields['name']),objects=objects),
+    tracks=[]
+    for source in ['city2.mapinfo','highspeed.mapinfo']:
+        fields,records=definition(b.get(source));objects=[]
+        for i in range(int(fields['numObjs'])):
+            obj=records.get(i,{})
+            if 'obj.model' not in obj:continue
+            # Daytime only. Keep original map indexes across filtered records.
+            if int(obj.get('obj.envFlags','0'),0) and not int(obj['obj.envFlags'],0)&1:continue
+            name=text(obj['obj.model'])
+            if name.endswith('.ent'):
+                entity,_=definition(b.get(name));name=text(entity['model'])
+            if not name.endswith('.mdl'):
+                raise ValueError(f'Unsupported object in selected track {source}: {name}')
+            instance=b.instance(name,vec(obj['obj.pos']),vec(obj['obj.dir']),variant=int(obj.get('obj.color','0')))
+            instance['mapObject']=i;objects.append(instance)
+        path=road(b.get(text(fields['road'])))
+        bounds=[(min(p[i] for p in path),max(p[i] for p in path)) for i in range(3)]
+        center=[sum(axis)/2 for axis in bounds]
+        tracks.append(dict(name=text(fields['name']),source=source,objects=objects,
+                           center=center,distance=900,probe=90.5))
+    result=dict(version=3,cars=cars,tracks=tracks,
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)
     (args.output/'scene.json').write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')

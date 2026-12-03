@@ -1,7 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
-let runtime, scene, view = 'studio', car = 0, auto = false, driveFaultReported = false;
+let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
+let switchingTrack=false, ensureTrack=null;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -14,10 +15,12 @@ function resize() {
 }
 new ResizeObserver(resize).observe(canvas);
 canvas.addEventListener('webglcontextlost', event => {event.preventDefault(); fail(new Error('Graphics context lost. Reload this page to rebuild GPU resources.'));});
-async function fetchFile(url) {
-  const response = await fetch(url);
+async function fetchFile(url,signal) {
+  const response = await fetch(url,{signal});
   if (!response.ok) throw new Error(`Missing asset: ${url} (${response.status})`);
-  const data = await response.arrayBuffer(); bytes += data.byteLength; loaded++;
+  const data = await response.arrayBuffer();
+  if(signal?.aborted)throw new DOMException('Track load canceled','AbortError');
+  bytes += data.byteLength; loaded++;
   $('progress').value = Math.round(100*loaded/total);
   $('status').textContent = `Loading original assets ${loaded} / ${total}`;
   return data;
@@ -39,7 +42,7 @@ function camera() {
 }
 function reset() {
   if(view==='drive') {yaw=0;pitch=.25;distance=$('opponent').value==='-1'?11:16;target=[0,0,0];}
-  else if(view==='city') {yaw=.85;pitch=.6;distance=850;target=[-15,0,-115];}
+  else if(view==='city') {yaw=.85;pitch=.6;distance=scene.track.distance;target=[...scene.track.center];}
   else {yaw=.7;pitch=.25;distance=7;target=[0,.65,0];}
   camera();
 }
@@ -50,7 +53,7 @@ function selectView(next) {
   $('drive').setAttribute('aria-pressed',String(view==='drive'));
   $('car').disabled=view==='city';
   $('rotate').disabled=view==='drive';
-  $('driving').hidden=view!=='drive';
+  $('driving').hidden=view!=='drive';$('raceHud').hidden=view!=='drive';
   for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=view==='drive'&&$('driver').value==='1';
   $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   $('contact').hidden=view!=='city';
@@ -62,7 +65,8 @@ function selectView(next) {
   reset();
   if(view==='city')updateProbe(false);
 }
-$('studio').onclick=()=>selectView('studio');$('city').onclick=()=>selectView('city');
+$('studio').onclick=()=>{if(!switchingTrack)selectView('studio');};$('city').onclick=()=>{if(!switchingTrack)selectView('city');};
+$('track').onchange=()=>switchTrack(Number($('track').value));
 $('car').onchange=()=>{car=Number($('car').value);if(view==='drive')startDrive();else selectView('studio');};
 $('reset').onclick=reset;$('rotate').onclick=()=>{auto=!auto;$('rotate').setAttribute('aria-pressed',String(auto));};
 function updateProbe(focus) {
@@ -86,15 +90,50 @@ function clearDriveInput(){driveKeys.clear();if(runtime)runtime._rl_drive_input(
 function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+14)):null;}
 function pauseDrive(paused){if(view!=='drive')return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 function startDrive(){
+  if(switchingTrack)return;
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
   if(!runtime._rl_race_start(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
+  if(document.hidden)pauseDrive(true);
+}
+function trackControls(busy){
+  for(const id of ['track','studio','city','drive','car','laps','opponent','driver','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
+  for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=busy||(view==='drive'&&$('driver').value==='1');
+  if(!busy){$('car').disabled=view==='city';$('rotate').disabled=view==='drive';}
+}
+function trackProbe(spans){
+  $('probe').max=String(spans-1.5);$('probe').value=String(Math.min(scene.track.probe,spans-1.5));
+}
+async function switchTrack(next){
+  if(switchingTrack||next===track){$('track').value=String(track);return;}
+  if(!ensureTrack||!Number.isInteger(next)||!scene.tracks[next])return;
+  const previous=track,previousView=view,wasPaused=view==='drive'?Boolean(driveState()?.[11]):true;
+  switchingTrack=true;trackControls(true);clearDriveInput();
+  if(view==='drive')pauseDrive(true);
+  $('progress').hidden=false;$('error').textContent='';
+  let committed=false;
+  try{
+    await ensureTrack(next);
+    const spans=runtime._rl_select_track(next);
+    if(spans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+    track=next;scene.track=scene.tracks[track];$('track').value=String(track);trackProbe(spans);committed=true;
+  }catch(error){
+    $('track').value=String(previous);
+    $('error').textContent='Track load failed; previous track retained. '+error.message;
+  }finally{
+    switchingTrack=false;trackControls(false);$('progress').hidden=true;$('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
+  }
+  if(committed){if(previousView==='drive')startDrive();else selectView(previousView);}
+  else{
+    $('status').textContent='Track unchanged · select again to retry';
+    if(previousView==='drive'&&!wasPaused&&!document.hidden&&document.hasFocus())pauseDrive(false);
+  }
 }
 $('drive').onclick=startDrive;$('restartDrive').onclick=startDrive;
 for(const id of ['laps','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 window.addEventListener('keydown',event=>{
-  if(view!=='drive'||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
+  if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
   if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
   if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
   if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
@@ -133,51 +172,70 @@ requestAnimationFrame(animate);
   runtime = await createRedline({canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))});
   resize();if(!runtime._rl_init())throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
-  scene=await response.json();if(scene.version!==2)throw new Error('Unsupported asset bundle version');
-  const keys=Object.keys(scene.meshes);total=scene.textures.length+keys.length+1;
-  const runtimeData=await fetchFile("assets/runtime.rlbin");
-  if(!withBytes(runtimeData,ptr=>runtime._rl_mount_runtime(ptr,runtimeData.byteLength)))
-    throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
-  const roadSpans=runtime._rl_open_road_world();
+  scene=await response.json();if(scene.version!==3)throw new Error('Unsupported asset bundle version');
+  if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==runtime.UTF8ToString(runtime._rl_track_source(i))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
+  const params=new URLSearchParams(location.search);
+  const requested=Number(params.get('track')??0);track=Number.isInteger(requested)&&scene.tracks[requested]?requested:0;
+  scene.track=scene.tracks[track];
+  scene.tracks.forEach((t,i)=>$('track').add(new Option(t.name,String(i))));$('track').value=String(track);
+  total=1;const runtimeData=await fetchFile('assets/runtime.rlbin');
+  if(!withBytes(runtimeData,ptr=>runtime._rl_mount_runtime(ptr,runtimeData.byteLength)))throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+  const roadSpans=runtime._rl_select_track(track);
   if(roadSpans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
-  $('probe').max=String(roadSpans-1.5);
-  $("definitions").textContent=runtime._rl_definition_count();$("indexed").textContent=runtime._rl_asset_count().toLocaleString();
-  const textureIds=[];
-  const textureData=await parallel(scene.textures,t=>fetchFile('assets/'+t.file));
-  for(const [i,t] of scene.textures.entries()) {
-    if(textureData[i].byteLength!==t.width*t.height*4)throw new Error('Invalid texture payload: '+t.name);
-    const id=withBytes(textureData[i],ptr=>runtime._rl_texture(t.width,t.height,ptr));
-    if(id<0)throw new Error('Texture upload failed: '+t.name);textureIds[t.id]=id;
+  trackProbe(roadSpans);
+  $('definitions').textContent=runtime._rl_definition_count();$('indexed').textContent=runtime._rl_asset_count().toLocaleString();
+  // Shared assets are uploaded once. Only the selected track and the three cars
+  // are fetched at bootstrap; other track geometry/textures are demand-loaded.
+  const textureIds=new Map(),meshIds=new Map(),installedTracks=new Set();
+  async function uploadObjects(objects){
+    const keys=[...new Set(objects.map(o=>o.mesh))].filter(key=>!meshIds.has(key));
+    const neededTextures=new Set();
+    for(const key of keys)for(const group of scene.meshes[key].groups)for(const id of [group.texture,group.light])if(id>=0&&!textureIds.has(id))neededTextures.add(id);
+    const ids=[...neededTextures];total=loaded+ids.length+keys.length;
+    const controller=new AbortController();
+    try{
+      const textures=await parallel(ids,id=>fetchFile('assets/'+scene.textures[id].file,controller.signal));
+      const meshes=await parallel(keys,key=>fetchFile('assets/'+scene.meshes[key].file,controller.signal));
+      for(const [i,id] of ids.entries()){
+        const t=scene.textures[id],data=textures[i];
+        if(t.id!==id||data.byteLength!==t.width*t.height*4)throw new Error('Invalid texture payload: '+t.name);
+        const gpu=withBytes(data,ptr=>runtime._rl_texture(t.width,t.height,ptr));if(gpu<0)throw new Error('Texture upload failed: '+t.name);textureIds.set(id,gpu);
+      }
+      for(const [i,key] of keys.entries()){
+        if(meshes[i].byteLength%40)throw new Error('Invalid mesh payload: '+key);
+        // Stock null/flare models legitimately contain no drawable triangles.
+        if(!meshes[i].byteLength){if(scene.meshes[key].groups.length)throw new Error('Missing mesh vertices: '+key);meshIds.set(key,-1);continue;}
+        const gpu=withBytes(meshes[i],ptr=>runtime._rl_mesh(ptr,meshes[i].byteLength/40));if(gpu<0)throw new Error('Mesh upload failed: '+key);meshIds.set(key,gpu);
+      }
+    }catch(error){controller.abort();throw error;}
   }
-  const meshData=await parallel(keys,key=>fetchFile('assets/'+scene.meshes[key].file));
-  const meshIds={};
-  for(const [i,key] of keys.entries()) {
-    if(meshData[i].byteLength%40)throw new Error('Invalid mesh payload: '+key);
-    const id=withBytes(meshData[i],ptr=>runtime._rl_mesh(ptr,meshData[i].byteLength/40));
-    if(id<0)throw new Error('Mesh upload failed: '+key);meshIds[key]=id;
-  }
-  function instances(objects,id) {
-    for(const [objectIndex,obj] of objects.entries()) {
+  function instances(objects,id,map=-1){
+    for(const [objectIndex,obj] of objects.entries()){
       const transform=new Float32Array([...obj.pos,...obj.rotation,...obj.scale]);
       withBytes(transform.buffer,ptr=>{
-        for(const group of scene.meshes[obj.mesh].groups) {
-          const tex=group.texture<0?-1:textureIds[group.texture];
-          const light=group.light<0?-1:textureIds[group.light];
-          if(!runtime._rl_draw(meshIds[obj.mesh],group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
-          runtime._rl_last_draw_map(obj.mapObject??-1);
+        for(const group of scene.meshes[obj.mesh].groups){
+          const tex=group.texture<0?-1:textureIds.get(group.texture),light=group.light<0?-1:textureIds.get(group.light);
+          if(!runtime._rl_draw(meshIds.get(obj.mesh),group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
+          runtime._rl_last_draw_track(map);runtime._rl_last_draw_map(obj.mapObject??-1);
           runtime._rl_last_draw_part(id<3&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1);
         }
       });
     }
   }
-  scene.cars.forEach((c,i)=>instances(c.objects,i));instances(scene.track.objects,100);
+  ensureTrack=async index=>{
+    if(installedTracks.has(index))return;
+    await uploadObjects(scene.tracks[index].objects);
+    try{instances(scene.tracks[index].objects,100,index);installedTracks.add(index);}
+    catch(error){runtime._rl_remove_track_draws(index);throw error;}
+  };
+  await uploadObjects(scene.cars.flatMap(c=>c.objects));
+  scene.cars.forEach((c,i)=>instances(c.objects,i));await ensureTrack(track);
   for(const [i,c] of scene.cars.entries()) {$('car').add(new Option(c.name,String(i)));$('opponent').add(new Option('AI · '+c.name,String(i)));}
-  for(const id of ['studio','city','drive','car','reset','rotate'])$(id).disabled=false;
+  for(const id of ['studio','city','drive','car','track','reset','rotate'])$(id).disabled=false;
   $('checked').textContent=Object.values(scene.validation).reduce((a,b)=>a+b,0).toLocaleString();
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   selectView('studio');window.redlinePreview={runtime,scene};
-  const params=new URLSearchParams(location.search);
   if(['-1','0','1','2'].includes(params.get('opponent')))$('opponent').value=params.get('opponent');
   if(params.get('demo')==='1')$('driver').value='1';
   if(params.get('race')==='1')startDrive();
@@ -195,6 +253,9 @@ requestAnimationFrame(animate);
     $('lapTime').textContent=clock(race[7]);$('bestLap').textContent=race[9]?clock(race[9]):'—';
     $('checkpoint').textContent=(race[3]+1)+' / '+race[11];$('solidCount').textContent=String(race[10]);
     if(race[4])$('countdown').textContent='Finished';
+    $('hudSpeed').textContent=$('speed').textContent;$('hudLap').textContent='Lap '+race[0]+' / '+race[1]+(race[12]>1?' · P'+race[13]:'');
+    $('hudTime').textContent=clock(race[6]);
+    $('hudStatus').textContent=race[4]?'Finished · R to reset':state[11]?'Paused · P to resume':state[12]>0?'Starts in '+state[12].toFixed(1)+' s':race[15]?'Original AI demo':'R reset · P pause';
     $('raceResult').hidden=!race[4]&&!race[5]&&race[14]!==1;
     $('raceResult').textContent=race[4]?(race[5]?'Finished · disqualified':'Finished '+(race[12]>1?'· '+race[13]+'/'+race[12]+' ':'')+'· '+clock(race[6]))+' · R to race again': race[5]?'Protected object hit · disqualified':'Opponent finished · keep racing';
     const fault=runtime.UTF8ToString(runtime._rl_drive_fault());if(fault&&!driveFaultReported){driveFaultReported=true;fail(new Error(fault));}

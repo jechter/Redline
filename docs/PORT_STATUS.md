@@ -1,6 +1,6 @@
-# Port status — early local race
+# Port status — two-track local race
 
-Current: the three stock preview cars have original vehicle/scenery physics, lap timing and an optional original-AI opponent/demo. See **Milestone 06** below for full-lap acceptance coverage and limitations. Earlier sections retain the reports for their respective implementation milestones.
+Current: City and High Speed Loop are selectable with demand-loaded graphics, original vehicle/scenery physics, lap timing and an optional original-AI opponent/demo. See **Milestone 07** below for track-switch/loading coverage and limitations. Earlier sections retain the reports for their respective implementation milestones.
 
 ## Working now
 
@@ -227,3 +227,37 @@ Reproduce with the existing build/Node scripts, `tests/browser_smoke.cjs`, and e
 ### Remaining
 
 Browser race selection is still limited to City/daylight/simulation, three cars, one opponent and normal laps. Original menus/results, more opponents/tracks/weather/modes, persistence, audio, replay, rendering parity and original-Mac reference validation remain. The current slice now has automated City full-lap/longer-session acceptance; it is not the complete restored M4 experience. Tire cutout/transparency remains deferred unchanged.
+
+
+## Milestone 07 — second track and demand-loaded graphics
+
+Choose **Track → High Speed Loop** to inspect or race the second original circuit. Changing tracks during a race starts a fresh race with the existing car/opponent/driver/lap settings. A compact speed/lap/time/status overlay keeps racing information visible without scrolling through the inspection panels; on desktop the viewport stays visible while scrolling settings.
+
+### Asset and world lifecycle
+
+- Manifest version **3** catalogs both original maps, stable map-object indexes, shared meshes/textures and inspection centers. Native exports declare the supported map names; startup verifies the catalog order/names rather than silently pairing one map's graphics with another map's collision data.
+- Only the selected track and the three cars fetch/upload their graphics at startup. Selecting the other track requests its missing resources, shares existing car/common GPU data, and installs its tagged draws once. Returning to a warm track does not refetch or duplicate its draws. The compact original-definition/road bootstrap is still resident as before; this is demand-loaded **graphics**, not a claim that every runtime payload is streamed.
+- Track changes pause and clear input while loading. GPU resources and tagged draws are prepared before committing the physics world. The native backend opens/validates the target world before the old vehicle session is destroyed; failure restores its prior globals. Failed fetches abort outstanding requests and restore the old track/session for retry. An already-paused clock stays paused; previously running play resumes only on a visible/focused page. Successful changes clear actors/checkpoint references/timing and instantiate the new map through the existing original loader.
+- The new track includes legitimate **empty null/flare models**. Empty mesh files are accepted only when their material-group list is also empty, recorded as no-draw cache entries, and never sent as invalid zero-vertex GPU uploads. Particle/flare effects themselves remain disabled.
+- Both generated tracks total **101 model/variant entries** (including empty ones), **138 textures**, about **71.2 MiB** on disk. Measured City-first asset transfer is **42.4 MiB**, reaching **71.1 MiB** after visiting both tracks. These asset counters exclude the code/wasm/manifest overhead; failed/retried downloads can add traffic. GPU caches intentionally retain the two selected tracks for the page lifetime; eviction/unbounded catalogs are not implemented.
+- Expanded static dependency roots resolve **340 assets with no missing explicit references**. Runtime-generated/optional names still require separate coverage. No force equations, 75 Hz timing, wheel transforms or alpha/depth behavior changed in this milestone.
+
+### Verification
+
+- Native CTest **9/9**, stock integrations and Node/wasm suites pass. Existing short solo/road/impact traces remain within their prior bounds. Nine full-lap/soak fixtures now include High Speed Loop's original-AI Mustang and full-simulation Mini; all require ordered checkpoints, finite bounded poses and zero recovery calls. Full-simulation tests retain the conservative **test-only** controls described in milestone 06.
+- Six alternating City/High Speed race starts verify map identity, fresh lap/checkpoint state, two-car ownership and exact repeated City sample values on return. A fault injected into a parsed test definition forces target-road compilation to fail after world globals change, proving the old live vehicle/world are restored. The test restores the definition afterward; no source asset bytes change.
+- Clang 19 ASan/UBSan with leak checking passes the expanded AI/track integration and CTest.
+- `tests/browser_tracks.cjs` checks **all track-exclusive mesh/texture requests**, not just one sentinel file: unselected assets are absent at startup, fetched on first visit, and not fetched again after warm switches. It checks inspection/contact, real driving, changing tracks mid-race, stable draw counts, invalid native selection, direct High Speed startup, mobile overflow and the in-canvas HUD.
+- A deliberately missing High Speed mesh preserves the old paused race/clock and leaves no partial target draws; removing the failure and selecting again succeeds with a new race. Existing parser/drive/AI/focus/GL/browser-error smoke tests also pass.
+- A real-time Chromium **High Speed AI lap completes in 77.080 s** race time with zero recovery calls, then verifies finish/frozen clock/reset. Native/Node full-lap comparison remains a bounded regression, not lockstep: the existing nine fixtures show at most **0.17334 s** total-time difference in the current runs.
+
+Reproduce with the build/wasm scripts and:
+
+```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_tracks.cjs
+REDLINE_TRACK=1 NODE_PATH=/usr/local/lib/node_modules node tests/browser_race.cjs
+```
+
+### Next
+
+Expand selection/coverage to further tracks and reverse/point-to-point/weather modes before claiming stock-game coverage. Persistence, original menus/results, replay, browser audio, multi-opponent grids, full renderer fidelity and original-Mac reference validation remain. Keep the deferred whole-renderer tire cutout/depth work unchanged until addressed globally.
