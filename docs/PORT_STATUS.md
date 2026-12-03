@@ -1,6 +1,6 @@
-# Port status — two-track local race
+# Port status — two-track bidirectional racing
 
-Current: City and High Speed Loop are selectable with demand-loaded graphics, original vehicle/scenery physics, lap timing and an optional original-AI opponent/demo. See **Milestone 07** below for track-switch/loading coverage and limitations. Earlier sections retain the reports for their respective implementation milestones.
+Current: City and High Speed Loop support normal/reverse racing with demand-loaded graphics, original vehicle/scenery physics, lap timing and an optional original-AI opponent/demo. See **Milestone 08** below for direction/lap acceptance coverage and limitations. Earlier sections retain the reports for their respective implementation milestones.
 
 ## Working now
 
@@ -261,3 +261,35 @@ REDLINE_TRACK=1 NODE_PATH=/usr/local/lib/node_modules node tests/browser_race.cj
 ### Next
 
 Expand selection/coverage to further tracks and reverse/point-to-point/weather modes before claiming stock-game coverage. Persistence, original menus/results, replay, browser audio, multi-opponent grids, full renderer fidelity and original-Mac reference validation remain. Keep the deferred whole-renderer tire cutout/depth work unchanged until addressed globally.
+
+
+## Milestone 08 — original reverse-direction racing
+
+The race panel now includes **Direction → Normal / Reverse**. Both City and High Speed Loop work with manual driving, the optional opponent and the AI demo in either direction. Changing direction starts a new race; the direction persists across resets and track changes. The title/HUD mark reverse races. Deep links accept `?track=1&race=1&reverse=1` (and optionally `demo=1`).
+
+### Engine behavior retained
+
+- `PortableStartVehicle()` accepts an optional requested reverse flag, defaulting to false for existing callers. It supplies the flag **before** original `ProcessMapInfo()`, which composes it with the stock map's own reverse flag. Telemetry reports the requested direction relative to the map default, not an ambiguous raw-road flag. A parsed-definition test covers maps whose default direction is already reversed.
+- Existing original code handles the mirrored grid/stagger, facing direction, reverse waypoint/speed queries, raw-road lap wraps, descending checkpoint positions and finishing. No replacement steering model, negative throttle trick, flipped gear ratios or modified checkpoint algorithm was added. **W remains forward gas in ordinary positive gears**, relative to the car's reversed heading; A/D remain car-relative steering.
+- Both directions reuse the same procedural-road cache and GPU assets. The road compiler already stores forward/reverse speed data; changing direction needs no graphics download or rebuild. Wheel transforms, force equations and 75 Hz scheduling remain unchanged, including the deferred tire alpha/depth issue.
+- A validated direction-aware browser start export extends rather than silently changes the old four-argument `rl_race_start`; old exports continue to start a stock/default-direction race. Invalid direction values fail before deleting the active session/draws.
+
+### Verification
+
+- Native CTest **9/9**, stock integrations and Node/wasm suites pass. Bundle-independent AI steering/collision-prediction units now run even in ordinary CTest. **14 full-lap/soak fixtures** now include original-AI Mustang and conservative full-simulation Mini reverse laps on each track, with ordered gates, finite bounded poses, zero recoveries and finish/frozen-result checks. A reversed three-lap Mini soak (~358.907 s race time) also has an exactly repeated finish frame after reset; the 14 current native/wasm lap/soak fixtures differ by at most **0.200012 s** in total time. Existing normal solo samples remain exactly unchanged within the native build; the prior cross-target regression bounds still pass.
+- Direction fixtures verify reversed facing, mirrored non-overlapping two-car grids, wrapped descending checkpoint spacing, wrong-way/shortcut rejection, exact controlled lap-rule timestamps, reset to normal, and composition with a map's built-in direction flag. The controlled-position rules tests remain distinct from real physical laps.
+- Failed target-world compilation while a reversed session is live restores the original map, car and effective direction. Tests restore their intentionally modified parsed definition fields; original raw assets are untouched. A same-model two-AI reverse duel also completes; regular AI recovery remains an original gameplay behavior, even though the single-car full-lap acceptance fixtures require none.
+- Clang 19 ASan/UBSan with leak checking passes the full direction/AI, vehicle and scene-session integrations and CTest.
+- `tests/browser_directions.cjs` exercises the reverse deep link/HUD, real keyboard acceleration through the countdown with forward gears and reversed world travel, invalid-direction preservation of a paused race, normal/reverse restarts, an AI opponent, direction retention on track change, no direction-only downloads, GL errors and mobile layout. Prior browser smoke and track/cache/failure-retry tests also pass.
+- A real-time Chromium **reverse High Speed AI lap completes in 76.693 s** simulated race time with no recovery, then verifies finish/frozen clock/reset. Native/Node comparisons remain bounded regression checks, not lockstep or original-Mac reference parity.
+
+Reproduce with the existing build/wasm scripts and:
+
+```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_directions.cjs
+REDLINE_TRACK=1 REDLINE_REVERSE=1 NODE_PATH=/usr/local/lib/node_modules node tests/browser_race.cjs
+```
+
+### Remaining
+
+Reverse acceptance currently covers the two **loop** tracks, not point-to-point challenges. More tracks, stop-at-finish rules, weather/modes, persistence, original menus/results, replay, browser audio, multi-opponent grids and renderer/reference parity remain. Do not extrapolate these loop tests into restored challenge/progression support.

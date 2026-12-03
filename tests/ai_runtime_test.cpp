@@ -13,10 +13,26 @@
 #include <vector>
 #include <string>
 void ControlEntityAIInput(tGameEntity*);
+float AISteering(tCarDefinition*,tGameEntity*,tVector3,float*);
+float AIGetCollisionDelay(tGameEntity*,tGameEntity**);
 void HandleCarCarCollision(tGameEntity*,tGameEntity*);
 int CheckBoxListCollision(tCollBox*,tCollBox*,int,int,tMatrix3,tMatrix3,tVector3,tVector3,tVector3*);
 void LapCheck();
 namespace {
+void aiUnits(){
+    // These run even without the stock bundle (including ordinary CTest).
+    tWheelDefinition wheels[4]{};wheels[0].maxAngle=.5f;tCarDefinition car{};car.wheels=wheels;
+    tGameEntity a{},b{};MatrixIdentity(a.dir);MatrixIdentity(b.dir);float slip=0;
+    assert(AISteering(&car,&a,Vector(0,0,10),&slip)==0&&slip==0);
+    float left=AISteering(&car,&a,Vector(-10,0,10),&slip),right=AISteering(&car,&a,Vector(10,0,10),&slip);
+    assert(left*right<0&&left==-right&&std::abs(left)<=2);
+    auto* previousInfo=gGameInfo;auto* previous0=gCarEntities[0];auto* previous1=gCarEntities[1];
+    tGameInfo info{};info.numPlayers=2;gGameInfo=&info;gCarEntities[0]=&a;gCarEntities[1]=&b;
+    a.velo=Vector(0,0,10);b.pos=Vector(0,0,15);tGameEntity* obstacle=nullptr;
+    assert(AIGetCollisionDelay(&a,&obstacle)<=5&&obstacle==&b);
+    b.pos=Vector(0,0,-15);obstacle=nullptr;assert(AIGetCollisionDelay(&a,&obstacle)>5&&!obstacle);
+    gGameInfo=previousInfo;gCarEntities[0]=previous0;gCarEntities[1]=previous1;
+}
 tCarPhysics& physics(int i=0){return *static_cast<tCarPhysics*>(PortableRaceCar(i)->physics);}
 bool overlapping(){auto* a=PortableRaceCar(0);auto* b=PortableRaceCar(1);tVector3 hit{};return CheckBoxListCollision(physics(0).car.coll,physics(1).car.coll,physics(0).car.numCollBoxes,physics(1).car.numCollBoxes,a->dir,b->dir,a->pos,b->pos,&hit);}
 using Sample=std::array<float,12>;
@@ -49,8 +65,8 @@ void collisions(bool trace){
         assert(std::isfinite(~a->velo)&&std::isfinite(~b->velo)&&sqr(a->pos-b->pos)>1);
     }
 }
-int fullLap(const char* name,bool fullSimulation,int laps,bool trace,const char* map="city2.mapinfo"){
-    PortableStartVehicle(name,map,12345,laps,nullptr,!fullSimulation);
+int fullLap(const char* name,bool fullSimulation,int laps,bool trace,const char* map="city2.mapinfo",bool reverse=false){
+    PortableStartVehicle(name,map,12345,laps,nullptr,!fullSimulation,reverse);
     auto* car=PortableVehicle();auto& p=physics();if(fullSimulation)car->controlType=kControlTypeNone;
     float largestStep=0;int lastGate=p.checkPoint,passes=0;
     for(int tick=0;tick<75*180*laps&&!PortableVehicleRace().finished;tick++){
@@ -74,8 +90,55 @@ int fullLap(const char* name,bool fullSimulation,int laps,bool trace,const char*
     assert(passes==laps*kNumCheckPoints+1&&PortableRoadRecoveryCount()==0&&largestStep<2);
     int finish=p.finishTime;auto pos=car->pos;int frame=gFrameCount;
     for(int i=0;i<100;i++)PortableVehicleTick();assert(frame==gFrameCount&&sqr(car->pos-pos)==0);
-    if(trace)std::printf("LAP|%s-%s-%s-%d|%d|%.9g|%.9g|%.9g|%u\n",map,name,fullSimulation?"simulation":"original-ai",laps,finish,r.elapsed,r.last,largestStep,PortableRoadRecoveryCount());
+    if(trace)std::printf("LAP|%s-%s-%s-%s-%d|%d|%.9g|%.9g|%.9g|%u\n",map,reverse?"reverse":"normal",name,fullSimulation?"simulation":"original-ai",laps,finish,r.elapsed,r.last,largestStep,PortableRoadRecoveryCount());
     return finish;
+}
+void directionSetupAndRules(){
+    for(auto map:{"city2.mapinfo","highspeed.mapinfo"}){
+        PortableStartVehicle("500gt.car",map,12345,1,"mini.car");
+        auto forward=*MatrixGetZVector(PortableVehicle()->dir);auto origin=gMapInfo->startPos;
+        auto normal0=PortableRaceCar(0)->pos,normal1=PortableRaceCar(1)->pos;
+        assert(!gGameInfo->reverse&&!PortableVehicleRace().reverse&&!overlapping());
+        PortableStartVehicle("500gt.car",map,12345,1,"mini.car",false,true);
+        assert(gGameInfo->reverse&&PortableVehicleRace().reverse&&!overlapping());
+        {
+            auto* previousMap=gMapInfo;auto* previousCar=PortableVehicle();
+            auto* target=static_cast<tMapInfo*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(std::string(map)=="city2.mapinfo"?"highspeed.mapinfo":"city2.mapinfo")),kParserTypeMapInfoDesc,sizeof(tMapInfo)));
+            auto road=target->road;target->road=FileGetReference(const_cast<char*>("500gt.car"));bool failed=false;
+            try{PortableOpenRoadWorld(std::string(map)=="city2.mapinfo"?"highspeed.mapinfo":"city2.mapinfo","daylight.env");}catch(...){failed=true;}
+            target->road=road;
+            assert(failed&&gMapInfo==previousMap&&PortableVehicle()==previousCar&&gGameInfo->reverse&&PortableVehicleRace().reverse);
+        }
+        assert(forward**MatrixGetZVector(PortableVehicle()->dir)<-.9999f);
+        assert(sqr(PortableRaceCar(0)->pos+normal0-origin*2)<1e-8f);
+        assert(sqr(PortableRaceCar(1)->pos+normal1-origin*2)<1e-8f);
+        float span=PortableRoadData(gMapInfo->road)->roadSize-3;
+        float expected=gCheckPoints[0].index-span/kNumCheckPoints;if(expected<0)expected+=span;
+        assert(std::abs(gCheckPoints[1].index-expected)<1e-5f);
+        // Controlled reverse-rule fixture, separate from the physical laps.
+        auto& p=physics();gFrameCount=400;
+        p.position=gCheckPoints[10].index;LapCheck();assert(p.checkPoint==0&&!p.lapCount);
+        p.position=gCheckPoints[0].index-.01f;
+        for(int wrongLap:{-1,-2}){p.lap=wrongLap;LapCheck();assert(!p.lapCount&&p.checkPoint==0);}
+        p.lap=0;LapCheck();assert(p.lapCount==1&&p.checkPoint==1);
+        for(int gate=1;gate<kNumCheckPoints;gate++){
+            gFrameCount+=75;p.lap=1;p.position=gCheckPoints[gate].index-.01f;
+            LapCheck();assert(p.checkPoint==(gate+1)%kNumCheckPoints);
+        }
+        assert(!p.finishTime);gFrameCount+=75;p.position=gCheckPoints[0].index-.01f;LapCheck();
+        assert(p.finishTime==5200&&p.lapCount==2);PortableVehicleTick();
+        auto r=PortableVehicleRace();assert(r.finished&&r.reverse&&r.last==64&&r.completed==1);
+        int frame=gFrameCount;for(int tick=0;tick<75;tick++)PortableVehicleTick();assert(frame==gFrameCount);
+        PortableStartVehicle("500gt.car",map);assert(!gGameInfo->reverse&&!PortableVehicleRace().reverse&&gFrameCount==0);
+    }
+    // Requested reverse is relative to each map's stock direction. Inject only
+    // a parsed test flag; restore it before returning (raw payload is untouched).
+    auto* def=static_cast<tMapInfo*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>("city2.mapinfo")),kParserTypeMapInfoDesc,sizeof(tMapInfo)));
+    int original=def->reverse;def->reverse=1;
+    PortableStartVehicle("500gt.car");assert(gGameInfo->reverse&&!PortableVehicleRace().reverse);
+    PortableStartVehicle("500gt.car","city2.mapinfo",12345,1,nullptr,false,true);
+    assert(!gGameInfo->reverse&&PortableVehicleRace().reverse);def->reverse=original;
+    PortableStartVehicle("500gt.car");assert(!gGameInfo->reverse&&!PortableVehicleRace().reverse);
 }
 void switchingWorlds(){
     std::array<float,6> baseline{};
@@ -102,8 +165,8 @@ void switchingWorlds(){
         assert(!PortableVehicleRace().finished&&PortablePlayerCount()==2);
     }
 }
-void twoAIDuel(){
-    PortableStartVehicle("500gt.car","city2.mapinfo",12345,1,"500gt.car",true);
+void twoAIDuel(bool reverse=false){
+    PortableStartVehicle("500gt.car","city2.mapinfo",12345,1,"500gt.car",true,reverse);
     for(int tick=0;tick<75*180&&!PortableVehicleRace().finished;tick++)PortableVehicleTick();
     auto r=PortableVehicleRace();assert(r.finished&&r.players==2&&r.completed==1&&(r.position==1||r.position==2));
     assert(r.winner==0||r.winner==1);
@@ -123,6 +186,7 @@ void opponentFinishesFirst(){
 }
 }
 int main(int argc,char** argv){
+    aiUnits();
     if(argc>1){
         std::ifstream in(argv[1],std::ios::binary);assert(in.good());std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),{});
         PortableMountAssets(bytes.data(),bytes.size());gFileErrorReporting=false;
@@ -131,7 +195,13 @@ int main(int argc,char** argv){
         int soak=fullLap("mini.car",true,3,argc>2);assert(soak==fullLap("mini.car",true,3,false));
         fullLap("500gt.car",false,1,argc>2,"highspeed.mapinfo");
         fullLap("mini.car",true,1,argc>2,"highspeed.mapinfo");
-        switchingWorlds();opponentFinishesFirst();twoAIDuel();PortableUnmountAssets();assert(!gFirstEntity&&!gCarEntities[0]&&!gCarEntities[1]);
+        for(auto map:{"city2.mapinfo","highspeed.mapinfo"}){
+            fullLap("500gt.car",false,1,argc>2,map,true);
+            fullLap("mini.car",true,1,argc>2,map,true);
+        }
+        int reverseSoak=fullLap("mini.car",true,3,argc>2,"city2.mapinfo",true);
+        assert(reverseSoak==fullLap("mini.car",true,3,false,"city2.mapinfo",true));
+        directionSetupAndRules();switchingWorlds();opponentFinishesFirst();twoAIDuel();twoAIDuel(true);PortableUnmountAssets();assert(!gFirstEntity&&!gCarEntities[0]&&!gCarEntities[1]);
     }
-    std::puts("PASS: original AI controls/physics, two-car repeatability/impacts, coincident-center separation, 3-car full physical laps, multi-minute three-lap reset soak, opponent-first finish lifecycle");
+    std::puts("PASS: original AI controls/physics, two-car repeatability/impacts, coincident-center separation, 3-car full physical laps, multi-minute three-lap reset soak, reverse grids/gates/default-direction composition, opponent-first finish lifecycle");
 }

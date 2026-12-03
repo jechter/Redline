@@ -38,7 +38,7 @@ static bool driveRunning=false,drivePaused=false,driveFault=false;
 static int driveCars[2]={0,-1},selectedTrack=0;
 static const char* trackNames[]={"city2.mapinfo","highspeed.mapinfo"};
 static double lastDriveTime=0;
-static float driveResult[14]={},raceResult[20]={};
+static float driveResult[14]={},raceResult[21]={};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -146,12 +146,12 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
-EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){
+EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,int demo,int reverse){
     const char* names[]={"500gt.car","mini.car","diablo.car"};
-    if(car<0||car>2||opponent< -1||opponent>2)return 0;
+    if(car<0||car>2||opponent< -1||opponent>2||reverse<0||reverse>1){runtimeError="Invalid race selection";return 0;}
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
     try{
-        PortableStartVehicle(names[car],trackNames[selectedTrack],12345,laps,opponent<0?nullptr:names[opponent],demo!=0);
+        PortableStartVehicle(names[car],trackNames[selectedTrack],12345,laps,opponent<0?nullptr:names[opponent],demo!=0,reverse!=0);
         driveCars[0]=car;driveCars[1]=opponent;
         size_t originals=draws.size();
         for(int actor=0;actor<PortablePlayerCount();actor++)for(size_t i=0;i<originals;i++)if(draws[i].scene==driveCars[actor]){
@@ -160,6 +160,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){
         driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;
     }catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}
 }
+EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){return rl_race_start_direction(car,laps,opponent,demo,0);}
 EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){return rl_race_start(car,laps,-1,0);}
 EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
     driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
@@ -202,8 +203,8 @@ EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
     if(!PortableVehicle())return nullptr;auto r=PortableVehicleRace();
     auto* opponent=PortableRaceCar(1);auto other=PortableVehicleRace(1);
     float v[]={float(r.lap),float(r.target),float(r.completed),float(r.checkPoint),float(r.finished),float(r.disqualified),r.elapsed,r.current,r.last,r.best,float(PortableSolidCount()),float(kNumCheckPoints),
-        float(r.players),float(r.position),float(r.winner),float(PortableVehicle()->controlType==kControlTypeAIInput),opponent?(~opponent->velo)*3.6f:0.f,float(other.finished),float(other.lap),float(PortableRoadRecoveryCount())};
-    std::copy(v,v+20,raceResult);return raceResult;
+        float(r.players),float(r.position),float(r.winner),float(PortableVehicle()->controlType==kControlTypeAIInput),opponent?(~opponent->velo)*3.6f:0.f,float(other.finished),float(other.lap),float(PortableRoadRecoveryCount()),float(r.reverse)};
+    std::copy(v,v+21,raceResult);return raceResult;
 }
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}

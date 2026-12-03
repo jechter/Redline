@@ -40,7 +40,7 @@ struct State {
     VehicleInput input{};
     std::vector<tGameEntity*> mapEntities;
     int solids=0;
-    bool finished=false;
+    bool finished=false,reverse=false;
 };
 std::unique_ptr<State> state;
 void check(bool valid,const char* why){if(!valid)throw std::runtime_error(why);}
@@ -109,19 +109,19 @@ void PortableStopVehicle(){
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
 }
-void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo){
+void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse){
     PortableStopVehicle();
     try{
     check(laps>=1&&laps<=kMaxLaps,"Invalid solo race lap count");
     PortableOpenRoadWorld(mapName,"daylight.env");
     auto candidate=std::make_unique<State>();
     redline::AllocationScope owned(&candidate->allocations);
-    candidate->config.automatic=true;
+    candidate->config.automatic=true;candidate->reverse=reverse;
     candidate->numPlayers=opponentName?2:1;
     auto& sentinel=candidate->sentinel;
     sentinel.next=sentinel.prev=&sentinel;
     gFirstEntity=&sentinel;gConfig=&candidate->config;EntityResetCount();RandomSeed(seed);
-    gGameInfo->numLaps=laps;gGameInfo->reverse=false;
+    gGameInfo->numLaps=laps;gGameInfo->reverse=reverse;
     ProcessMapInfo(); // Original visibility, definitions, transforms, checkpoints.
     std::vector<int> visible;
     candidate->mapEntities.resize(gMapInfo->numObjs,nullptr);
@@ -173,7 +173,7 @@ VehicleRaceStats PortableVehicleRace(int player){
     const auto& p=*static_cast<tCarPhysics*>(entity->physics);
     r.target=gGameInfo->numLaps;r.lap=std::min(r.target,std::max(1,p.lapCount));
     r.completed=std::max(0,p.lapCount-1);r.checkPoint=p.checkPoint;
-    r.finished=p.finishTime>0;r.disqualified=gDisqualified;r.players=state->numPlayers;r.position=1;
+    r.finished=p.finishTime>0;r.disqualified=gDisqualified;r.reverse=state->reverse;r.players=state->numPlayers;r.position=1;
     int firstTime=0;
     for(int i=0;i<state->numPlayers;i++){
         const auto& other=*static_cast<tCarPhysics*>(state->drivers[i]->physics);
