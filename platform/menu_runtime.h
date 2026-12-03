@@ -1,0 +1,18 @@
+#pragma once
+#include "gameinitexit.h"
+#include "interfaceutil.h"
+#include <string>
+namespace redline::menus {
+struct Request {int kind=0,id=0,car=0,color=0,opponent=-1,opponentColor=0,track=0,laps=3,reverse=0;};
+void Init();void Run();bool Active();bool InRace();bool Running();
+const Request& Pending();void Acknowledge(int id,bool success);void RaceEnded();
+void SetYield(void(*callback)());void SetClock(double(*callback)());
+void Inject(int key,char character,bool down);void Blur(bool hidden);
+void RegisterMenu(void* allocation);void DisposeMenu(void* allocation);
+void ConfigureMenu(tInterfaceMenuDescribtion* menu);void ObserveMenu(tInterfaceMenuDescribtion* menu,int selection);
+const std::string& Title();int Selection();
+bool CarAllowed(int ref);bool MapAllowed(int ref);int OpponentLimit();
+void PreviewCar(int reference,float time,int color);
+float Preference(int index);void Preference(int index,float value);void ApplyRaceOptions();
+void Present();void Poll();
+}

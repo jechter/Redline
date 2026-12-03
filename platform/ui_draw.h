@@ -5,10 +5,14 @@
 #include <cstdint>
 namespace redline::ui {
 struct Vertex{float x,y,z,w,u,v,r,g,b,a;};
-struct Batch{int texture,first,count,wrapS,wrapT,minFilter,magFilter,src,dst;bool depth;std::array<float,4> blendColor;};
-struct Frame{std::vector<Vertex> vertices;std::vector<Batch> batches;};
+struct Batch{int texture,first,count,wrapS,wrapT,minFilter,magFilter,src,dst;bool depth,blended;std::array<float,4> blendColor;};
+struct Frame{std::vector<Vertex> vertices;std::vector<Batch> batches;int car=-1,color=0;float carTime=0;};
 const Frame& DrawFrame();
 void BeginFrame(int width,int height,double seconds);
+void Resize(int width,int height);void Publish();void MenuFrame(bool enabled);
+void Clock(double(*provider)());void Held(int key,bool down);bool Held(int key);
+void ClearHeld();void Preview(int car,int color,float time);void ClearDrawing();
+void Clear(unsigned);void Color3(float,float,float);void Color3v(const float*);
 void BindTextureSize(int reference,int width,int height);
 void Reset();
 int Key(int key,bool down);

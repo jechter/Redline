@@ -1,6 +1,15 @@
+#ifndef REDLINE_PORTABLE_UI
 #include "AmbrosiaTools/stdtypes.h"
+#endif
 
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include "../platform/menu_runtime.h"
+#include <cmath>
+#include <cctype>
+#else
 #include <OpenGL/gl.h>
+#endif
 #include <string.h>
 #include <stdio.h>
 #include "gametime.h"
@@ -41,7 +50,11 @@ void GetAvailableCars(tFileRef *availableCars,int *carCount,int onlyBuiltIn,int 
 	for(int i=0;i<gFileTableSize;i++)
 		if(*carCount<kMaxCars)
 			if(char *extension=FileGetExtension(i))
-				if(!_stricmp(extension,kFileTypeCarDefinition))
+				if(!_stricmp(extension,kFileTypeCarDefinition)
+#ifdef REDLINE_PORTABLE_UI
+                        &&redline::menus::CarAllowed(i)
+#endif
+                    )
 				{
 					tCarDefinition *car=(tCarDefinition*)FileGetParsedDataPtr(i,kParserTypeCarDesc,sizeof(tCarDefinition));
 					if((car->builtIn||!onlyBuiltIn)&&HasChallengeRequirements(car->challengeRequirements,gConfig->challengeData))
@@ -53,7 +66,11 @@ void GetAvailableCars(tFileRef *availableCars,int *carCount,int onlyBuiltIn,int 
 		for(int i=0;i<gFileTableSize;i++)
 			if(*carCount<kMaxCars)
 				if(char *extension=FileGetExtension(i))
-					if(!_stricmp(extension,kFileTypeCarDefinition))
+					if(!_stricmp(extension,kFileTypeCarDefinition)
+#ifdef REDLINE_PORTABLE_UI
+                        &&redline::menus::CarAllowed(i)
+#endif
+                    )
 					{
 						tCarDefinition *car=(tCarDefinition*)FileGetParsedDataPtr(i,kParserTypeCarDesc,sizeof(tCarDefinition));
 						if((car->builtIn||!onlyBuiltIn)&&!HasChallengeRequirements(car->challengeRequirements,gConfig->challengeData)&&!car->secret)
@@ -103,6 +120,9 @@ void CarSelectionDrawBackground(int mode)
 
 void CarSelectionDrawCar(tFileRef carRef,float time,int addOns,int color)
 {
+#ifdef REDLINE_PORTABLE_UI
+    redline::menus::PreviewCar(carRef,time,color);
+#else
 	tGameEntity carEntity,cameraEntity;
 	tCarPhysics *phys=(tCarPhysics*)MemoryAllocateZeroedBlock(sizeof(tCarPhysics));
 	cameraEntity.pos=Vector(0,1.5,0);
@@ -167,6 +187,7 @@ void CarSelectionDrawCar(tFileRef carRef,float time,int addOns,int color)
 
 	gCameraEntity=oldCameraEntity;
 
+#endif
 }
 
 void CarSelectionDrawSpecs(tFileRef *availableCars,int numAvailable,int selected,int mode,int *available)
@@ -654,8 +675,20 @@ enum{
 int InterfaceSelectOpponentCars(int *numOpponents,tFileRef *opponents,UInt8 *colors,int (*Callback)(void*),void *userData)
 {
 	int setNumOpponents=gConfig->numEnemies;
-	if(setNumOpponents>(gConfig->allowHugeGames?11:5))
-		setNumOpponents=(gConfig->allowHugeGames?11:5);
+	if(setNumOpponents>(
+#ifdef REDLINE_PORTABLE_UI
+redline::menus::OpponentLimit()
+#else
+gConfig->allowHugeGames?11:5
+#endif
+))
+		setNumOpponents=(
+#ifdef REDLINE_PORTABLE_UI
+redline::menus::OpponentLimit()
+#else
+gConfig->allowHugeGames?11:5
+#endif
+);
 	int callBackResponse;
 	tInterfaceMenuDescribtion menu;
 	InterfaceInitMenu(&menu,gConfig->allowHugeGames?kOpponentNumOptions:kOpponent7orNumOptions,"Select Opponents");
@@ -716,7 +749,13 @@ int InterfaceSelectOpponentCars(int *numOpponents,tFileRef *opponents,UInt8 *col
 		{
 			case kOpponentNumOpponents:
 				if(sel&kInterfaceMenuRightArrow){
-					if(setNumOpponents<(gConfig->allowHugeGames?11:5))
+					if(setNumOpponents<(
+#ifdef REDLINE_PORTABLE_UI
+redline::menus::OpponentLimit()
+#else
+gConfig->allowHugeGames?11:5
+#endif
+))
 						setNumOpponents++;
 				}
 				else if(sel&kInterfaceMenuLeftArrow){

@@ -1,7 +1,13 @@
 //interface.cpp
 //the game's main menu screen
 
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include "../platform/menu_runtime.h"
+#include <cmath>
+#else
 #include <OpenGL/gl.h>
+#endif
 #include "gametime.h"
 #include <string.h>
 #include "fileio.h"
@@ -28,11 +34,15 @@
 #include "interfacemultiplayer.h"
 #include "tracker.h"
 
+#ifndef REDLINE_PORTABLE_UI
 #include "AmbrosiaTools/stdtypes.h"
+#endif
 //#include "ASWCarbonSparkleBridge.h"
 
 tGameInfo gInterfaceGInfo;
+#ifndef REDLINE_PORTABLE_UI
 extern WindowRef gWind;
+#endif
 
 //initializes the user interface
 void InterfaceInit()
@@ -44,6 +54,7 @@ void InterfaceInit()
 
 void StartBackgroundReplay()
 {
+#ifndef REDLINE_PORTABLE_UI
 	gMapInfo=(tMapInfo*)FileGetParsedDataPtr(gInterfaceGInfo.map,kParserTypeMapInfoDesc,sizeof(tMapInfo));	
 	LoadEnvironment(gInterfaceGInfo.environment);
 	gInterfaceGInfo.network=false;
@@ -58,6 +69,7 @@ void StartBackgroundReplay()
 /*	gFrameCount=0;
 	gGraphFrameCount=0;
 	gStartTime=TimeGetSeconds();*/
+#endif
 }
 
 int SelectRaceMode(tFileRef map,int (*TimerCallback)(void*),void *userData)
@@ -196,6 +208,7 @@ void InterfaceRenderReplay(void *userData,int selection,void *menu)
 	else 
 		t=&v;
 	
+#ifndef REDLINE_PORTABLE_UI
 	if(gConfig->showReplays)//&&0)
 	{
 		gBackgroundReplay=true;	
@@ -250,6 +263,7 @@ void InterfaceRenderReplay(void *userData,int selection,void *menu)
 		gBackgroundReplay=false;	
 	}
 
+#endif
 	glLoadIdentity();
 	glTranslatef(0.0f,0.0f,-1.0f);
 
@@ -404,6 +418,7 @@ int InterfaceConfirmQuit()
 void InterfaceReplayMenu()
 {
 	tInterfaceMenuDescribtion menu;
+#ifndef REDLINE_PORTABLE_UI
 	tFileRef logs[kMaxLogs];
 	int logCount;
 	GetLogs(logs,&logCount);
@@ -456,6 +471,7 @@ void InterfaceReplayMenu()
 		SoundSilence();
 		FlushKeys();			
 	}
+#endif
 }
 
 
@@ -480,6 +496,7 @@ void InterfaceMainLoop()
 	menu.userData=&userData;
 	menu.background=kFileErr;
 	
+#ifndef REDLINE_PORTABLE_UI
 	tFileRef logs[kMaxLogs];
 	int logCount;
 	GetLogs(logs,&logCount);
@@ -489,6 +506,9 @@ void InterfaceMainLoop()
 	gGameInfo=&gInterfaceGInfo;
 	StartBackgroundReplay();
 
+#else
+    InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;
+#endif
 	menu.RenderCallback=InterfaceRenderReplay;
 
 	//menu.RenderCallback=InterfaceDisplayRegisterName;

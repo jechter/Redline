@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');const{chromium}=require('playwright');
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
  const page=await browser.newPage({viewport:{width:1280,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(process.env.REDLINE_URL||'http://127.0.0.1:8080');await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});
+ await page.goto((process.env.REDLINE_URL||'http://127.0.0.1:8080')+'/?diagnostics=1');await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});
  assert.equal(await page.locator('#hudCanvas').count(),0);assert.equal(await page.locator('#raceHud').count(),0);
  const assets=await page.evaluate(()=>{const s=redlinePreview.scene;return{font:s.textures[s.ui['font.tif']],diamond:s.textures[s.ui['whitediamond.pct']]}});
  assert.equal(assets.font.width,1024);assert.match(assets.diamond.name,/whitediamond/);assert.equal(assets.diamond.width,16);

@@ -4,7 +4,7 @@ Implementation progress: [runtime/parser/road-contact milestone status](PORT_STA
 
 ## Current author direction
 
-Restore original presentation and behavior, not a redesigned game. [FIDELITY.md](FIDELITY.md) supersedes prototype feature-expansion priorities and records the original UI source paths. Prioritize original font/text, gauges and in-game HUD, then the original menu flow, before more tracks or custom presentation work. Existing approximate browser effects are temporary backends, not reference targets.
+Restore original presentation and behavior, not a redesigned game. [FIDELITY.md](FIDELITY.md) supersedes prototype feature-expansion priorities and records the original UI source paths. Milestones 13–14 restore original font/text, gauges, in-game HUD and supported original main/selection/options flows. Audit renderer/audio fidelity and remaining original UI/services before more tracks or custom presentation work. Existing approximate browser effects are temporary backends, not reference targets.
 
 ## Recommendation
 

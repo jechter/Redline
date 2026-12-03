@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const base=process.env.REDLINE_URL||'http://127.0.0.1:8080',key='redline.browser.profile.v1';
-async function loaded(page,url=base){await page.goto(url);await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});}
+async function loaded(page,url=base){const diagnostic=new URL(url);diagnostic.searchParams.set('diagnostics','1');await page.goto(diagnostic.href);await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});}
 // Controlled read-only telemetry fixture: exercises UI capture/storage, not a
 // claim of physically driving a lap. Native tests cover actual timestamp access.
 async function fixture(page,frames,{ai=false,dq=false}={}){

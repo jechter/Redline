@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
-let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null;
+let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null, ensurePaint=null;
+let menuSession=false,menuPaint=[0,0],menuRequestBusy=false,menuAudioAttempted=false,menuPrefsWritable=true;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -107,6 +108,8 @@ function selectView(next) {
   if(view==='city')updateProbe(false);
   updateProfilePanel();
 }
+$('originalMenu').onclick=openOriginalMenu;
+$('browserTools').onclick=()=>document.body.classList.toggle('showBrowserTools');
 $('studio').onclick=()=>{if(!switchingTrack)selectView('studio');};$('city').onclick=()=>{if(!switchingTrack)selectView('city');};
 $('track').onchange=()=>switchTrack(Number($('track').value));
 $('car').onchange=()=>{car=Number($('car').value);if(view==='drive')startDrive();else{selectView('studio');saveSelections();}};
@@ -134,11 +137,14 @@ function pauseDrive(paused){if(view!=='drive'||(!paused&&runtime._rl_ui_menu_mod
 function startDrive(){
   if(switchingTrack)return;
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
-  if(!runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return;}
+  runtime._rl_race_colors(menuSession?menuPaint[0]:0,menuSession?menuPaint[1]:0);
+  if(!runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return false;}
+  if(menuSession)runtime._rl_menu_apply();
   sound?.session([car,...(Number($('opponent').value)>=0?[Number($('opponent').value)]:[])]);
-  lapCapture={settings:currentSettings(),seen:0};saveSelections();
+  lapCapture={settings:currentSettings(),seen:0};if(!menuSession)saveSelections();
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
   if(document.hidden)pauseDrive(true);
+  return true;
 }
 function trackControls(busy){
   for(const id of ['track','studio','city','drive','car','laps','direction','opponent','driver','clearSaves','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
@@ -177,7 +183,7 @@ $('drive').onclick=startDrive;
 const presentationControls=[['particlesEnabled','_rl_particles_enable'],['lightingEnabled','_rl_lighting_enable'],['shadowsEnabled','_rl_shadows_enable'],['tracksEnabled','_rl_tracks_enable']];
 for(const [id,method] of presentationControls)$(id).onchange=()=>runtime?.[method]($(id).checked?1:0);
 $('soundToggle').onclick=async()=>{if(sound){await sound.toggle();soundLabels();}};
-$('soundVolume').oninput=()=>sound?.setVolume(Number($('soundVolume').value)/100);
+$('soundVolume').oninput=()=>{const v=Number($('soundVolume').value)/100;sound?.setVolume(v);if(menuSession)runtime._rl_menu_set_pref(3,v);};
 function soundLabels(){if(sound){$('soundStatus').textContent=sound.status;$('soundToggle').textContent=sound.enabled?(sound.context?.state==='running'?'Mute sound':'Resume sound'):'Enable sound';}}
 $('restartDrive').onclick=startDrive;
 for(const id of ['laps','direction','opponent','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();else saveSelections();};
@@ -186,10 +192,12 @@ const uiKeyCodes={Escape:8,ArrowUp:1,ArrowDown:2,Enter:6,NumpadEnter:7};
 const uiKeysHeld=new Set();
 function originalUIKey(code,down){
   const action=runtime._rl_ui_key(uiKeyCodes[code],down?1:0);
-  if(action===1)selectView('studio');else if(action===4)startDrive();
+  if(action===1){selectView('studio');if(menuSession){runtime._rl_menu_race_end();showMenuView();}}else if(action===4)startDrive();
   else{const paused=Boolean(driveState()?.[11]);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 }
 window.addEventListener('keydown',event=>{
+  if(event.code==='F2'&&!event.repeat){event.preventDefault();document.body.classList.toggle('showBrowserTools');return;}
+  if(view==='menu'){event.preventDefault();if(!menuAudioAttempted){menuAudioAttempted=true;sound?.enable();}const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,event.key.length===1&&event.key.charCodeAt(0)<128?event.key.charCodeAt(0):0,1);return;}
   if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
   if(event.code==='Escape'||runtime._rl_ui_menu_mode()){event.preventDefault();clearDriveInput();if(uiKeyCodes[event.code]&&!event.repeat){uiKeysHeld.add(event.code);originalUIKey(event.code,true);}return;}
   if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
@@ -197,16 +205,17 @@ window.addEventListener('keydown',event=>{
   if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
   if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
 });
-window.addEventListener('keyup',event=>{if(uiKeysHeld.delete(event.code)&&runtime&&view==='drive')originalUIKey(event.code,false);if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
-window.addEventListener('blur',()=>{if(runtime)for(const code of uiKeysHeld)runtime._rl_ui_key(uiKeyCodes[code],0);uiKeysHeld.clear();if(view==='drive')pauseDrive(true);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&view==='drive')pauseDrive(true);});
+window.addEventListener('keyup',event=>{if(view==='menu'){const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,0,0);return;}if(uiKeysHeld.delete(event.code)&&runtime&&view==='drive')originalUIKey(event.code,false);if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
+window.addEventListener('blur',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(1);if(runtime)for(const code of uiKeysHeld)runtime._rl_ui_key(uiKeyCodes[code],0);uiKeysHeld.clear();if(view==='drive')pauseDrive(true);});
+window.addEventListener('focus',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(0);});
+document.addEventListener('visibilitychange',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(document.hidden?1:0);if(document.hidden&&view==='drive')pauseDrive(true);});
 for(const button of document.querySelectorAll('[data-drive-key]')){
   button.style.touchAction='none';
   button.onpointerdown=event=>{event.preventDefault();button.setPointerCapture(event.pointerId);driveKeys.add(button.dataset.driveKey);button.setAttribute('aria-pressed','true');sendDriveInput();};
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{driveKeys.delete(button.dataset.driveKey);button.setAttribute('aria-pressed','false');if(runtime)sendDriveInput();};
 }
 const pointers = new Map(); let lastPinch=0;
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);};
+canvas.onpointerdown=e=>{if(view==='menu'){canvas.focus();if(!menuAudioAttempted){menuAudioAttempted=true;sound?.enable();}return;}canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);};
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);lastPinch=0;};
 canvas.onpointermove=e=>{
   const old=pointers.get(e.pointerId);if(!old||!runtime)return;
@@ -231,7 +240,7 @@ requestAnimationFrame(animate);
   runtime = await createRedline({canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))});
   resize();if(!runtime._rl_init())throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
-  scene=await response.json();if(scene.version!==5)throw new Error('Unsupported asset bundle version');
+  scene=await response.json();if(scene.version!==6)throw new Error('Unsupported asset bundle version');
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==runtime.UTF8ToString(runtime._rl_track_source(i))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   const params=new URLSearchParams(location.search);
   localProfile=new RedlineProfile.Profile(scene);const startup={...localProfile.settings};
@@ -276,7 +285,7 @@ requestAnimationFrame(animate);
       }
     }catch(error){controller.abort();throw error;}
   }
-  function instances(objects,id,map=-1){
+  function instances(objects,id,map=-1,carParts=false){
     for(const [objectIndex,obj] of objects.entries()){
       const transform=new Float32Array([...obj.pos,...obj.rotation,...obj.scale]);
       withBytes(transform.buffer,ptr=>{
@@ -284,11 +293,13 @@ requestAnimationFrame(animate);
           const tex=group.texture<0?-1:textureIds.get(group.texture),light=group.light<0?-1:textureIds.get(group.light);
           if(!runtime._rl_draw(meshIds.get(obj.mesh),group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
           runtime._rl_last_draw_track(map);runtime._rl_last_draw_map(obj.mapObject??-1);
-          runtime._rl_last_draw_part(id<3&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1);
+          runtime._rl_last_draw_part((id<3||carParts)&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1);
         }
       });
     }
   }
+  const installedPaints=new Set(scene.cars.map((_,i)=>i+':0'));
+  ensurePaint=async(index,color)=>{if(installedPaints.has(index+':'+color))return;const objects=scene.cars[index]?.variants[color];if(!objects)throw new Error('Unsupported car paint');await uploadObjects(objects);instances(objects,1000+index*16+color,-1,true);installedPaints.add(index+':'+color);};
   ensureTrack=async index=>{
     if(installedTracks.has(index))return;
     await uploadObjects(scene.tracks[index].objects);
@@ -309,16 +320,17 @@ requestAnimationFrame(animate);
   for(const [id,method] of presentationControls)runtime[method]($(id).checked?1:0);
   sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);
   selectView('studio');window.redlinePreview={runtime,scene};window.redlineAudio=sound;
-  if(params.get('race')==='1')startDrive();
+  if(params.get('race')==='1')startDrive();else if(params.get('diagnostics')!=='1')openOriginalMenu();
+  setInterval(menuTick,20);
   setInterval(()=>{
-    if(view!=='drive'){sound?.update(false);return;}const state=driveState();if(!state)return;window.redlineDrive=state;
+    if(view==='menu'){sound?.updateMenu();return;}if(view!=='drive'){sound?.update(false);return;}const state=driveState();if(!state)return;window.redlineDrive=state;
     $('speed').textContent=Math.round(state[3])+' km/h';$('rpm').textContent=Math.round(state[4]).toLocaleString()+' rpm';
     $('gear').textContent=state[5]===0?'N':state[5]===-1?'R':String(Math.round(state[5]));
     $('wheelContacts').textContent=Math.round(state[7])+' / 4';$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
     const racePtr=runtime._rl_race_state()/4;
     const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+21));window.redlineRace=race;
     sound?.update(!state[11]&&!race[4]&&!document.hidden);soundLabels();
-    captureLaps(race);
+    if(!menuSession||[1,3].includes(Number($('laps').value)))captureLaps(race);
     const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
     $('racePosition').textContent=race[13]+' / '+race[12];
     $('opponentState').textContent=race[12]<2?'None':race[17]?'Finished':Math.round(race[16])+' km/h · lap '+race[18];
@@ -333,3 +345,31 @@ requestAnimationFrame(animate);
   let last=runtime._rl_frames(),stamp=performance.now();
   setInterval(()=>{const now=performance.now(),frame=runtime._rl_frames();$('fps').textContent=Math.round(1000*(frame-last)/(now-stamp))+' fps';last=frame;stamp=now;},1000);
 })().catch(fail);
+
+function showMenuView(){if(menuSession)trackControls(true);view='menu';auto=false;sound?.stop();canvas.parentElement.classList.add('originalRace');$('driving').hidden=true;$('contact').hidden=true;canvas.focus();}
+function openOriginalMenu(){if(view==='drive')selectView('studio');if(runtime._rl_menu_open()){
+  menuSession=true;document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
+    const raw=localStorage.getItem('redline.browser.menu-options.v1');
+    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||p.values.length!==5||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
+  }catch{menuPrefsWritable=false;}
+
+}}
+let lastMenuPrefs='';
+async function menuTick(){
+ if(!runtime||!menuSession)return;
+ const status=runtime._rl_menu_status();if(status<0){menuSession=false;document.body.classList.add('showBrowserTools');fail(new Error(runtime.UTF8ToString(runtime._rl_menu_error())));return;}if(status===0&&view==='menu')$('menuStatus').textContent='Redline exited. Reload this page to start again.';
+ const values=Array.from({length:5},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
+ const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem('redline.browser.menu-options.v1',encoded);}catch{menuPrefsWritable=false;}}
+ if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+10));if(!q[0])return;
+ menuRequestBusy=true;
+ try{
+  if(q[0]===2)await ensurePaint(q[2],q[3]);
+  else if(q[0]===1){
+   await ensureTrack(q[6]);await ensurePaint(q[2],q[3]);if(q[4]>=0)await ensurePaint(q[4],q[5]);
+   const spans=runtime._rl_select_track(q[6]);if(spans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));track=q[6];scene.track=scene.tracks[track];$('track').value=String(track);trackProbe(spans);
+   car=q[2];menuPaint=[q[3],q[5]];$('car').value=String(car);$('opponent').value=String(q[4]);$('direction').value=String(q[8]);$('driver').value='0';
+   if(![...$('laps').options].some(o=>Number(o.value)===q[7]))$('laps').add(new Option(String(q[7])+' laps',String(q[7])));$('laps').value=String(q[7]);if(!startDrive())throw new Error('Original menu race start failed');trackControls(true);
+  }
+  runtime._rl_menu_ack(q[1],1);
+ }catch(error){runtime._rl_menu_ack(q[1],0);fail(error);}finally{menuRequestBusy=false;}
+}

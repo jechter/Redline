@@ -1,12 +1,13 @@
 #pragma once
 #include "ui_draw.h"
+#include <functional>
 // GPU playback only; layout, text, gauge selection and message logic run in source/.
 class OriginalUIRenderer {
     GLuint program=0,vao=0,vbo=0;GLint sampler=-1;
 public:
     std::map<int,int> bindings;
     unsigned missing=0,triangles=0;
-    void render(const std::vector<GLuint>& textures,GLuint white){
+    void render(const std::vector<GLuint>& textures,GLuint white,const std::function<void()>& carPreview={}){
         static_assert(sizeof(redline::ui::Vertex)==40,"Original UI vertex stride");
         const auto& frame=redline::ui::DrawFrame();missing=0;triangles=unsigned(frame.vertices.size()/3);if(frame.vertices.empty())return;
         if(!program){
@@ -20,6 +21,8 @@ public:
         glUseProgram(program);glUniform1i(sampler,0);glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,frame.vertices.size()*sizeof(redline::ui::Vertex),frame.vertices.data(),GL_STREAM_DRAW);
         glDisable(GL_CULL_FACE);glDepthMask(GL_FALSE);glEnable(GL_BLEND);glActiveTexture(GL_TEXTURE0);
         for(const auto& b:frame.batches){
+            if(b.texture==-2){if(carPreview)carPreview();glUseProgram(program);glBindVertexArray(vao);glActiveTexture(GL_TEXTURE0);glDisable(GL_CULL_FACE);glDepthMask(GL_FALSE);continue;}
+            if(b.blended)glEnable(GL_BLEND);else glDisable(GL_BLEND);
             auto texture=bindings.find(b.texture);if(b.texture>=0&&texture==bindings.end()){++missing;continue;}
             if(b.depth)glEnable(GL_DEPTH_TEST);else glDisable(GL_DEPTH_TEST);
             glBlendFunc(b.src,b.dst);glBlendColor(b.blendColor[0],b.blendColor[1],b.blendColor[2],b.blendColor[3]);

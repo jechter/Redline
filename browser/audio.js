@@ -40,6 +40,9 @@ class RedlineAudio {
       const node=this.make(buffer,false);node.gain.gain.value=Math.min(.8,gain*.22);this.shots.add(node);node.source.onended=()=>{node.source.disconnect();node.gain.disconnect();node.pan.disconnect();this.shots.delete(node);};node.source.start();
     });
   }
+  updateMenu(){
+    const r=this.runtime;for(let i=0;i<r._rl_sound_event_count();i++)if(this.enabled&&this.context?.state==='running')this.shot(r.UTF8ToString(r._rl_sound_event_name(i)),r._rl_sound_event_volume(i),0);r._rl_sound_events_clear();
+  }
   update(active){
     const r=this.runtime,events=[];for(let i=0;i<r._rl_sound_event_count();i++)events.push([r.UTF8ToString(r._rl_sound_event_name(i)),r._rl_sound_event_volume(i),r._rl_sound_event_actor(i)]);r._rl_sound_events_clear();
     if(!active||!this.enabled||this.context?.state!=='running'){if(this.loops.size||this.shots.size)this.stop();return;}

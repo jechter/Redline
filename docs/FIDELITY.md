@@ -32,20 +32,20 @@ not redesign or improve it. This supersedes prototype feature-expansion prioriti
 | Menus and transitions | `interface.cpp`, `interfaceutil.cpp`, car/map selection and option sources | Adapt OS input and blocking waits to browser scheduling while preserving menu decisions, flow and layout. |
 
 The runtime bootstrap already includes `.font` definitions and the full asset-name
-index. UI images/glyph textures still need to join the demand-loaded GPU assets.
+index. Full-resolution UI images/glyph textures are included in the GPU assets.
 Milestone 13 compiles original text, race displays, gauges/panels, background fade
 and escape selection code with explicit portability guards. The adapter captures
 legacy 2D GL commands for WebGL and bridges browser time/input/texture metadata.
-Blocking main/selection/options menus and broader game services are not ported yet.
+Milestone 14 also compiles original main/options/map/car/opponent menus. Their blocking loops yield with Emscripten Asyncify; browser adapters supply input, asset loading and race handoff. Unsupported services/choices are disabled explicitly, not simulated.
 
 ## Next implementation order
 
 1. **Done, milestone 13:** original font/text drawing, gauges/race HUD, pause/results/escape displays and original escape selection handler, with native/wasm/browser tests. Redesigned race HUD removed.
-2. Restore original main menu, car/track selection and options with browser-safe waits.
+2. **Done for the supported slice, milestone 14:** original main menu, Quick Race map/mode/car/paint/opponent selection and supported Gameplay/Audio options, using browser-safe waits and original challenge locks.
 3. Audit provisional renderer/audio behavior and defaults against original source,
    screenshots and, if available, the original executable. Resume content expansion
    only when it supports that restoration path.
 
-The original in-game UI is now running, but the original main/selection/options
-menus are not. Source-code reuse is not proof of pixel-identical original-Mac
+The original in-game UI and supported main/selection/options menus are now running.
+Replay backgrounds, unsupported options/modes and original progression remain unported. Source-code reuse is not proof of pixel-identical original-Mac
 rendering: visual/reference comparison and adapter limitations still need review.

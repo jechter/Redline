@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');const {chromium}=require('playwright');
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(process.env.REDLINE_URL||'http://127.0.0.1:8080');await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});
+ await page.goto((process.env.REDLINE_URL||'http://127.0.0.1:8080')+'/?diagnostics=1');await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});
  const results=await page.evaluate(async()=>{
   const r=redlinePreview.runtime,gl=document.querySelector('#canvas').getContext('webgl2'),alpha=2|1|2048|32,solid=1|2048;
   function bytes(data,fn){const p=r._malloc(data.byteLength);try{r.HEAPU8.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),p);return fn(p);}finally{r._free(p);}}

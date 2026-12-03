@@ -207,7 +207,12 @@ def main():
             w=records[i];pos=vec(w['wheels.pos']);radius=float(w['wheels.radius'])
             objects.append(b.instance(text(w['wheels.model']),pos,(0,180 if pos[0]>0 else 0,0),
                                       (float(w['wheels.width']),radius,radius),int(w.get('wheels.texture','0'))))
-        cars.append(dict(name=text(fields['carName']),source=name,objects=objects,audio={k:b.resolve(text(fields[k])) for k in ['engineSample','hallSample']}))
+        variants=[objects]
+        for color in range(1,int(fields.get('numColors','1'))):
+            extra=[b.instance(text(fields['model']),variant=color)]
+            if fields.get('interiorModel') and text(fields['interiorModel']):extra.append(b.instance(text(fields['interiorModel']),variant=color))
+            extra.extend(objects[-int(fields['numWheels']):]);variants.append(extra)
+        cars.append(dict(name=text(fields['carName']),source=name,objects=objects,variants=variants,audio={k:b.resolve(text(fields[k])) for k in ['engineSample','hallSample']}))
     tracks=[]
     for source in ['city2.mapinfo','highspeed.mapinfo']:
         fields,records=definition(b.get(source));objects=[]
@@ -232,13 +237,14 @@ def main():
     # Original UI sprites, gauge variants, font atlas and authored map overviews.
     # UI asks for original top-resolution pixels, not the world-preview mip cap.
     font,_=definition(b.get('test.font'))
-    ui_names={text(font['fontTexture']),'tachoredline.tif','whitedot.pct','whitediamond.pct','cornersign.pct','wrongdirsign.pct','towsign.pct','goldmedal.pct','silvermedal.pct','bronzemedal.pct','stereo.pct','menupointer.tif','background.tif','menustripe.tif'}
+    ui_names={text(font['fontTexture']),'tachoredline.tif','whitedot.pct','whitediamond.pct','cornersign.pct','wrongdirsign.pct','towsign.pct','goldmedal.pct','silvermedal.pct','bronzemedal.pct','stereo.pct','menupointer.tif','background.tif','menustripe.tif','background-options.tif','menulogo.tif','logo.pct','bar.tif','slider.tif','colorbevel.pct'}
     ui_names.update(re.findall(r'(?:gaugeTexture|pointerTexture)\s+"([^"\r\n]+)"',b.get('gauges.cfg').decode('mac_roman')))
     for track in tracks:
         fields,_=definition(b.get(track['source']))
         if int(fields.get('hasOverview','0')):ui_names.add(text(fields['overview']))
+        ui_names.add(text(fields['image']))
     ui={name:b.texture(name,full_resolution=True) for name in sorted(ui_names)}
-    result=dict(version=5,cars=cars,tracks=tracks,effects=effects,ui=ui,audio=audio,
+    result=dict(version=6,cars=cars,tracks=tracks,effects=effects,ui=ui,audio=audio,
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)
     (args.output/'scene.json').write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')

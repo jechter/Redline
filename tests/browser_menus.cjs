@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict');const{chromium}=require('playwright');
+(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
+ const page=await browser.newPage({viewport:{width:1280,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const base=process.env.REDLINE_URL||'http://127.0.0.1:8080';await page.goto(base);await page.waitForFunction(()=>window.redlinePreview&&redlinePreview.runtime._rl_menu_status()===1,null,{timeout:60000});
+ const title=async t=>{await page.waitForFunction(t=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())===t,t,{timeout:20000});await page.waitForTimeout(300);};
+ const press=async(key,n=1)=>{for(let i=0;i<n;i++){await page.keyboard.press(key);await page.waitForTimeout(100);}};
+ const messages=()=>page.evaluate(()=>{const r=redlinePreview.runtime;return Array.from({length:r._rl_ui_message_count()},(_,i)=>r.UTF8ToString(r._rl_ui_message(i)))});
+ await title('');assert.equal(await page.locator('aside').isVisible(),false);assert.ok((await messages()).includes('Quick Race'));
+ await press('ArrowDown');await press('Enter');await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())), '');
+ assert.ok((await messages()).some(s=>s.includes('Not available')));await press('ArrowUp');
+ await press('ArrowDown',4);await press('Enter');await title('Options');await press('Enter');await title('Gameplay Options');
+ await press('ArrowRight');await page.waitForFunction(()=>redlinePreview.runtime._rl_menu_pref(0)===1);
+ await press('ArrowDown',3);await press('ArrowRight');assert.ok(await page.evaluate(()=>redlinePreview.runtime._rl_menu_pref(1)>.01));
+ await press('Escape');await title('Options');await press('ArrowDown',5);await press('Enter');await title('Audio Options');
+ const volume=await page.evaluate(()=>redlinePreview.runtime._rl_menu_pref(3));await press('ArrowRight');await page.waitForFunction(v=>redlinePreview.runtime._rl_menu_pref(3)>v,volume);
+ await press('Escape');await title('Options');await press('Escape');await title('');await press('ArrowUp',4);await press('Enter');await title('Select Map');
+ await press('ArrowRight');await press('ArrowDown');await press('ArrowRight');await press('ArrowDown');await press('ArrowRight');
+ await press('ArrowDown',2);await press('Enter');await title('Select Gameplay Mode');await press('Enter');await title('Select Car');
+ // The authored challenge lock is not bypassed by the browser menu.
+ await press('ArrowDown');await page.waitForTimeout(700);assert.ok((await messages()).includes('LOCKED'));await press('Enter');assert.equal(await page.evaluate(()=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())),'Select Car');
+ await press('ArrowUp');await page.waitForTimeout(500);await press('ArrowLeft');await page.waitForTimeout(500);await press('Enter');await title('Select Opponents');
+ await press('ArrowRight');assert.ok((await messages()).some(s=>s.includes('Number of Opponents:')&&s.endsWith('1')));
+ await press('ArrowDown',6);await press('Enter');await page.waitForFunction(()=>redlinePreview.runtime._rl_menu_status()===2&&window.redlineRace,null,{timeout:30000});
+ assert.equal(await page.evaluate(()=>redlineRace[20]),1);assert.equal(await page.evaluate(()=>redlineRace[1]),4);assert.equal(await page.evaluate(()=>redlineRace[12]),2);
+ await page.keyboard.down('ArrowUp');await page.waitForFunction(()=>redlineDrive[3]>15,null,{timeout:30000});await page.keyboard.up('ArrowUp');
+ assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_ui_missing()),0);
+ await press('Escape');await press('Enter');await title('');assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_menu_status()),1);
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('redline.browser.menu-options.v1')));assert.equal(saved.values[0],1);assert.ok(saved.values[1]>.01);
+ await page.reload();await page.waitForFunction(()=>window.redlinePreview&&redlinePreview.runtime._rl_menu_status()===1,null,{timeout:60000});assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_menu_pref(0)),1);
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+ console.log('PASS: original menus by default, disabled capabilities/locks, Gameplay+Audio preferences and reload, map/direction/laps, car/paint/opponent selection, real human race and original menu return, mobile/GL.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

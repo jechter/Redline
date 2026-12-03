@@ -18,9 +18,9 @@ set(REDLINE_CORE_SOURCES
     source/particles.cpp source/tracks.cpp source/ai.cpp source/collision.cpp source/random.cpp source/entities.cpp
     platform/runtime_assets.cpp platform/road_runtime.cpp
     platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp
-    platform/ui_draw.cpp source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp)
+    platform/ui_draw.cpp platform/menu_runtime.cpp source/interface.cpp source/interfaceoptions.cpp source/carselection.cpp source/mapselection.cpp source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp)
 set_source_files_properties(source/controls.cpp PROPERTIES COMPILE_DEFINITIONS REDLINE_PORTABLE_UI_INPUT=1)
-set_source_files_properties(source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp
+set_source_files_properties(source/interface.cpp source/interfaceoptions.cpp source/carselection.cpp source/mapselection.cpp source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp
     PROPERTIES COMPILE_DEFINITIONS REDLINE_PORTABLE_UI=1)
 add_library(redline_definitions STATIC ${REDLINE_CORE_SOURCES})
 target_include_directories(redline_definitions PUBLIC source platform)
@@ -35,11 +35,11 @@ if(EMSCRIPTEN)
     target_compile_options(redline_preview PRIVATE -fno-strict-aliasing -fexceptions)
     set_target_properties(redline_preview PROPERTIES SUFFIX ".js" OUTPUT_NAME "redline")
     target_link_options(redline_preview PRIVATE --no-entry -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
-        -sALLOW_MEMORY_GROWTH=1 -sMODULARIZE=1 -sEXPORT_NAME=createRedline
+        -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=262144 -sMODULARIZE=1 -sEXPORT_NAME=createRedline
         "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']" -sDISABLE_EXCEPTION_CATCHING=0 -sENVIRONMENT=web)
     option(REDLINE_BUILD_WASM_TESTS "Build Node wasm integration tests" OFF)
     if(REDLINE_BUILD_WASM_TESTS)
-        foreach(TEST runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime)
+        foreach(TEST runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime)
             add_executable(${TEST}_node tests/${TEST}_test.cpp)
             target_link_libraries(${TEST}_node PRIVATE redline_definitions)
             target_compile_options(${TEST}_node PRIVATE -UNDEBUG -fexceptions -ffp-contract=off)
@@ -64,6 +64,10 @@ else()
     target_compile_options(render_policy_test PRIVATE -UNDEBUG)
     add_test(NAME render_policy COMMAND render_policy_test)
     add_subdirectory(tools/asset)
+    add_executable(menu_runtime_test tests/menu_runtime_test.cpp)
+    target_link_libraries(menu_runtime_test PRIVATE redline_definitions)
+    target_compile_options(menu_runtime_test PRIVATE -UNDEBUG)
+    add_test(NAME menu_runtime COMMAND menu_runtime_test)
     add_executable(ui_runtime_test tests/ui_runtime_test.cpp)
     target_link_libraries(ui_runtime_test PRIVATE redline_definitions)
     target_compile_options(ui_runtime_test PRIVATE -UNDEBUG)

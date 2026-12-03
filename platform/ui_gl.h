@@ -49,3 +49,7 @@
 #define glGetTexLevelParameteriv redline::ui::TexLevel
 #define glBlendFunc redline::ui::BlendFunc
 #define glBlendColor redline::ui::BlendColor
+
+#define glClear redline::ui::Clear
+#define glColor3f redline::ui::Color3
+#define glColor3fv redline::ui::Color3v

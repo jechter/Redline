@@ -1,0 +1,120 @@
+// Browser service adapters for the ORIGINAL blocking menu flows. Yield is supplied
+// by the host (Asyncify in browsers, a controlled scheduler in native tests).
+#include "menu_runtime.h"
+#include "ui_draw.h"
+#include "runtime_assets.h"
+#include "vehicle_runtime.h"
+#include "config.h"
+#include "controls.h"
+#include "interface.h"
+#include "gamesound.h"
+#include "text.h"
+#include "screen.h"
+#include "environment.h"
+#include "effects_runtime.h"
+#include "writeout.h"
+#include "gametime.h"
+#include "gamemem.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <set>
+#include <stdexcept>
+
+extern int gSystemSuspended;
+namespace redline::menus {
+namespace {
+tSysConfig config{};std::vector<tKeyConfig> keys;
+bool running=false,inRace=false,acknowledged=false,success=false;
+void(*yieldHook)()=nullptr;Request request;int sequence=0;
+std::deque<std::pair<int,char>> input;
+std::set<std::pair<int,int>> loadedCars;std::set<void*> menuAllocations;
+std::string title;int selection=0;
+const char* cars[]={"500gt.car","mini.car","diablo.car"};
+const char* maps[]={"city2.mapinfo","highspeed.mapinfo"};
+int indexOf(int ref,const char*const* names,int count){for(int i=0;i<count;i++)if(ref==FileGetReference(const_cast<char*>(names[i])))return i;return -1;}
+void yield(){if(!yieldHook)throw std::runtime_error("Original menu scheduler not installed");yieldHook();}
+void unavailable(){throw std::runtime_error("Unsupported menu service reached");}
+void waitRequest(){acknowledged=false;success=false;request.id=++sequence;while(!acknowledged)yield();request.kind=0;if(!success)throw std::runtime_error("Menu asset/race request failed");}
+}
+void SetYield(void(*callback)()){yieldHook=callback;}
+void SetClock(double(*callback)()){ui::Clock(callback);}
+bool Active(){return running&&!inRace;}bool InRace(){return inRace;}bool Running(){return running;}
+const Request& Pending(){return request;}
+void Acknowledge(int id,bool ok){if(id!=request.id||!request.kind)return;success=ok;acknowledged=true;}
+void RaceEnded(){inRace=false;}
+const std::string& Title(){return title;}int Selection(){return selection;}
+void ObserveMenu(tInterfaceMenuDescribtion* menu,int selected){title=menu->title;selection=selected;}
+bool CarAllowed(int ref){return indexOf(ref,cars,3)>=0;}
+bool MapAllowed(int ref){return indexOf(ref,maps,2)>=0;}
+int OpponentLimit(){return 1;}
+void RegisterMenu(void* allocation){menuAllocations.insert(allocation);}
+void DisposeMenu(void* allocation){menuAllocations.erase(allocation);}
+void ConfigureMenu(tInterfaceMenuDescribtion* menu){
+    const std::string name=menu->title;
+    auto disable=[&](int i){if(i>=menu->numItems)return;menu->items[i].flags|=kInterfaceMenuItemDisabled;std::strcpy(menu->items[i].describtion,"Not available in this browser port yet.");};
+    if(name.empty()&&menu->numItems>=7){for(int i:{1,2,3,5})disable(i);menu->easterEggEnable=false;}
+    if(name=="Select Gameplay Mode")for(int i:{1,2,3})disable(i);
+    if(name=="Select Map")disable(3); // Only Daylight has renderer/race coverage.
+    if(name=="Options")for(int i:{1,2,3,4})disable(i);
+    if(name=="Gameplay Options")for(int i:{1,2,4,5,6,8,9})disable(i);
+    if(name=="Audio Options")for(int i:{2,3,4})disable(i);
+    if(name=="Select Opponents")for(int i=2;i<=5;i++)disable(i);
+}
+void Inject(int key,char ch,bool down){ui::Held(key,down);if(down&&input.size()<64)input.emplace_back(key,ch);}
+void Blur(bool hidden){ui::ClearHeld();input.clear();::gSystemSuspended=hidden;}
+void Present(){ui::Publish();yield();ui::ClearDrawing();}
+void Poll(){yield();}
+void Init(){
+    auto* defaults=static_cast<tSysConfig*>(FileGetParsedDataPtr(FileGetReference("default32.cfg"),kParserTypeConfigDesc,sizeof(tSysConfig)));
+    config=*defaults;keys.assign(defaults->keys,defaults->keys+defaults->numKeys);keys.resize(kInputNumControls);config.keys=keys.data();config.numKeys=kInputNumControls;
+    // Browser input identifiers, not Mac HID handles. Rebinding isn't exposed yet.
+    const char* labels[]={"Up Arrow","Down Arrow","Left Arrow","Right Arrow","Space","Shift","A","Z","F","X","Return","C","P","Escape"};
+    for(int i=0;i<14;i++){std::strncpy(keys[i].identifier,labels[i],31);keys[i].identifier[31]=0;}
+    config.showReplays=0;config.registerLapTimes=0;config.automatic=1;config.arcade=0;config.numEnemies=std::clamp(config.numEnemies,0,1);config.allowHugeGames=0;
+    config.lastEnv=FileGetReference("daylight.env");config.lastCar=FileGetReference("mini.car");config.lastRoad=FileGetReference("city2.mapinfo");config.lastColor=0;config.lastLaps=3;
+    for(int i=0;i<11;i++){config.opponentCars[i]=FileGetReference("mini.car");config.opponentColors[i]=0;}
+    gConfig=&config;InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;ui::ClearHeld();input.clear();TextLoadFont(FileGetReference("test.font"));
+}
+void Run(){if(running)throw std::runtime_error("Original menu is already running");running=true;inRace=false;ui::MenuFrame(true);ui::BeginFrame(800,600,0);try{InterfaceMainLoop();}catch(...){for(void* p:menuAllocations)MemoryFreeBlock(p);menuAllocations.clear();gConfig=&config;gGameInfo=&gInterfaceGInfo;running=false;inRace=false;ui::MenuFrame(false);throw;}running=false;ui::MenuFrame(false);}
+void PreviewCar(int reference,float time,int color){
+    int car=indexOf(reference,cars,3);if(car<0)unavailable();
+    if(!loadedCars.count({car,color})){request.kind=2;request.car=car;request.color=color;waitRequest();loadedCars.insert({car,color});auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(reference,kParserTypeCarDesc,sizeof(tCarDefinition)));c->colorLoaded[color]=true;}
+    title="Select Car";ui::Preview(car,color,time);
+}
+float Preference(int index){switch(index){case 0:return config.metricUnits;case 1:return config.hudTransparency;case 2:return config.guideSigns;case 3:return config.soundVolume;case 4:return config.interfaceSounds;default:return 0;}}
+void Preference(int index,float value){if(!std::isfinite(value))return;switch(index){case 0:config.metricUnits=value!=0;break;case 1:config.hudTransparency=std::clamp(value,0.f,.8f);break;case 2:config.guideSigns=value!=0;break;case 3:config.soundVolume=std::clamp(value,0.f,1.f);break;case 4:config.interfaceSounds=value!=0;break;}}
+void ApplyRaceOptions(){if(!gConfig)return;gConfig->metricUnits=config.metricUnits;gConfig->hudTransparency=config.hudTransparency;gConfig->guideSigns=config.guideSigns;}
+}
+int gSystemSuspended=0,gReggieConnected=0;
+char GetKeyInput(int* key){auto& q=redline::menus::input;if(q.empty()){if(key)*key=0;return 0;}auto e=q.front();q.pop_front();if(key)*key=e.first;return e.second;}
+char PeekKeyInput(int* key){auto& q=redline::menus::input;if(q.empty()){if(key)*key=0;return 0;}if(key)*key=q.front().first;return q.front().second;}
+void FlushKeys(){redline::menus::input.clear();redline::ui::ClearHeld();}
+tVector2 GetMousePos(){return Vector(0,0);}
+void ScreenBlit(){redline::menus::Present();}
+void SystemPoll(int){redline::menus::Poll();}
+void SystemYieldTime(float time){while(TimeGetSeconds()<time)redline::menus::Poll();}
+void PlayInterfaceSound(int sound){if(gConfig&&gConfig->interfaceSounds)PortableSoundEvent(sound,1,0);}
+void SoundReInit(){} // Web Audio reads the original config volume.
+void SoundSilence(){PortableClearSoundEvents();}
+void SetupLighting(){} // GPU preview uses the current original environment.
+int HasChallengeRequirements(int requirements,int hasReq){for(int i=0;i<16;i++)if(((unsigned(requirements)>>(i*2))&3)>((unsigned(hasReq)>>(i*2))&3))return false;return true;}
+int RunGame(tGameInfo* info){
+    using namespace redline::menus;
+    request.kind=1;request.car=indexOf(info->playerCars[0],cars,3);request.color=info->playerColors[0];request.track=indexOf(info->map,maps,2);request.laps=info->numLaps;request.reverse=info->reverse;request.opponent=info->numPlayers>1?indexOf(info->playerCars[1],cars,3):-1;request.opponentColor=info->numPlayers>1?info->playerColors[1]:0;
+    if(request.car<0||request.track<0||info->numPlayers>2||info->arcade!=0)unavailable();
+    waitRequest();inRace=true;redline::ui::MenuFrame(false);while(inRace)yield();
+    gConfig=&config;gGameInfo=&gInterfaceGInfo;FlushKeys();redline::ui::MenuFrame(true);redline::ui::ClearDrawing();return 0;
+}
+int WriteOutFile(int,void*,int){return 1;} // Explicit menu preference snapshot is persisted by the browser host.
+void DirectJoinGame(char*){redline::menus::unavailable();}
+void InterfaceMultiplayerLobby(){redline::menus::unavailable();}
+void InterfaceChallenge(){redline::menus::unavailable();}
+void InterfaceVideoOptions(){redline::menus::unavailable();}
+void InterfaceControlOptions(){redline::menus::unavailable();}
+void InterfaceAnalogueControlOptions(){redline::menus::unavailable();}
+void InterfaceTauntOptions(){redline::menus::unavailable();}
+void GetInput(tKeyConfig*){redline::menus::unavailable();}
+void ScreenReInit(){redline::menus::unavailable();}
+int TrackerVersionCheck(char**){return 0;}

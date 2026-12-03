@@ -1,7 +1,12 @@
 //interfaceoptions.cpp
 //user interface for setting game options
 
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/ui_gl.h"
+#include <cmath>
+#else
 #include <OpenGL/gl.h>
+#endif
 #include "gametime.h"
 #include <string.h>
 #include <stdio.h>
@@ -22,6 +27,7 @@
 #include "renderframe.h"
 #include "music.h"
 
+#ifndef REDLINE_PORTABLE_UI
 #define kNumControlOptions 14
 
 void InterfaceControlOptions()
@@ -619,6 +625,7 @@ void InterfaceVideoOptions()
 	InterfaceDisposeMenu(&menu);
 }
 
+#endif
 enum{
 	kGameplayOptionsMetric,
 	kGameplayOptionsAutomatic,
@@ -905,6 +912,9 @@ enum{
 	kNumOptionsButtons
 };
 
+#ifdef REDLINE_PORTABLE_UI
+void InterfaceVideoOptions();void InterfaceControlOptions();void InterfaceAnalogueControlOptions();void InterfaceTauntOptions();
+#endif
 void InterfaceOptions()
 {
 	tInterfaceMenuDescribtion menu;

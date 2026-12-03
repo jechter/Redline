@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');const {chromium}=require('playwright');
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
 const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-await page.goto(process.env.REDLINE_URL||'http://127.0.0.1:8080');await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});
+await page.goto((process.env.REDLINE_URL||'http://127.0.0.1:8080')+'/?diagnostics=1');await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});
 assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_ui_triangles()),0);assert.equal(await page.evaluate(()=>redlineAudio.context),undefined);
 await page.click('#soundToggle');await page.waitForFunction(()=>redlineAudio.context?.state==='running'&&redlineAudio.enabled);
 await page.click('#drive');await page.waitForFunction(()=>redlineAudio.loops.size>=3);await page.waitForTimeout(1000);

@@ -21,10 +21,11 @@
 #include "gamesystem.h"
 #include "gamesound.h"
 #include "random.h"
-#ifndef REDLINE_PORTABLE_UI
 #include "interfacemultiplayer.h"
 #include "log.h"
 #include "initexit.h"
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/menu_runtime.h"
 #endif
 
 int gJoinFlag=false;
@@ -134,7 +135,6 @@ void InterfaceDrawBackgroundFade(float opacity,int showtop)
 	gTexturesQualityModifier=0;
 }
 
-#ifndef REDLINE_PORTABLE_UI
 void InterfaceDrawBackground(tFileRef background,tFileRef image,float imageXScale,float imageYScale,float imageXPos,float imageYPos,float alpha)
 {
 	glLoadIdentity();
@@ -476,7 +476,6 @@ void CashString(int cash, char *str)
 		sprintf(str,"$%d",cash);
 }
 
-#endif
 void MakeNumString(int i,char *str)
 {
 	if((i%10)==1&&i!=11)
@@ -489,10 +488,12 @@ void MakeNumString(int i,char *str)
 		sprintf(str,"%dth",i);
 }
 
-#ifndef REDLINE_PORTABLE_UI
 void InterfaceInitMenu(tInterfaceMenuDescribtion *menu,int numItems,char *title)
 {
 	menu->items=(tInterfaceMenuItemDescribtion*)MemoryAllocateBlock(sizeof(tInterfaceMenuItemDescribtion)*numItems);
+#ifdef REDLINE_PORTABLE_UI
+    redline::menus::RegisterMenu(menu->items);
+#endif
 	
 	strcpy(menu->title,title);
 	menu->initialSelection=0;
@@ -527,6 +528,9 @@ void InterfaceInitMenu(tInterfaceMenuDescribtion *menu,int numItems,char *title)
 	for(int i=0;i<numItems;i++)
 	{	
 		menu->items[i].sel=0;
+#ifdef REDLINE_PORTABLE_UI
+        menu->items[i].scroll=0;
+#endif
 		menu->items[i].label[0]='\0';
 		menu->items[i].describtion[0]='\0';
 		menu->items[i].type[0]='\0';
@@ -545,11 +549,17 @@ void InterfaceInitMenu(tInterfaceMenuDescribtion *menu,int numItems,char *title)
 
 void InterfaceDisposeMenu(tInterfaceMenuDescribtion *menu)
 {
+#ifdef REDLINE_PORTABLE_UI
+    redline::menus::DisposeMenu(menu->items);
+#endif
 	MemoryFreeBlock((tInterfaceMenuItemDescribtion*)menu->items);
 }
 
 void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float backgroundAlpha)
 {
+#ifdef REDLINE_PORTABLE_UI
+    redline::menus::ConfigureMenu(menu);redline::menus::ObserveMenu(menu,selection);
+#endif
 	static float lt=0;
 	float t=TimeGetSeconds();
 	float dt=t-lt;
@@ -634,7 +644,7 @@ void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float bac
 				strcpy(tmp,str);
 				j=0;
 				img=false;
-				char color=-1;
+				int color=-1;
 				do
 				{
 					strcpy(str,tmp+j);
@@ -889,6 +899,9 @@ int InterfaceMenuInput(tInterfaceMenuDescribtion *menu,int *selection)
 	int key;
 	char ch=GetKeyInput(&key);
 	gLastMenuChar=ch;
+#ifdef REDLINE_PORTABLE_UI
+    if((menu->items[*selection].flags&kInterfaceMenuItemDisabled)&&key!=kInterfaceKeyDown&&key!=kInterfaceKeyUp&&key!=kInterfaceKeyEsc&&key!=kInterfaceKeyDelete)return false;
+#endif
 	if(ch||key)
 		gStartIdleTime=TimeGetSeconds();
 		
@@ -1210,4 +1223,3 @@ void TeaserScreen()
 	}
 	InterfaceDisposeMenu(&menu);
 }
-#endif

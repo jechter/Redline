@@ -16,6 +16,7 @@ build/native/runtime_assets_test build/web/assets/runtime.rlbin
 build/native/road_runtime_test build/web/assets/runtime.rlbin
 build/native/vehicle_runtime_test build/web/assets/runtime.rlbin
 build/native/ui_runtime_test build/web/assets/runtime.rlbin
+build/native/menu_runtime_test build/web/assets/runtime.rlbin
 build/native/scene_session_test build/web/assets/runtime.rlbin
 build/native/ai_runtime_test build/web/assets/runtime.rlbin
 emcmake cmake -S . -B build/web -DCMAKE_BUILD_TYPE=Release

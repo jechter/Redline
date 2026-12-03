@@ -1,8 +1,8 @@
 # Port status — racing, effects and depth-correct transparency
 
-Author-directed priority: **restore the original UI and behavior, not redesign them.** See [FIDELITY.md](FIDELITY.md) for the UI source audit and new implementation order. Milestone 13 now runs the original in-game UI and removes the redesigned HUD. Original main/selection/options menus are next; the outside sidebar remains a diagnostic launcher.
+Author-directed priority: **restore the original UI and behavior, not redesign them.** See [FIDELITY.md](FIDELITY.md) for the UI source audit and new implementation order. Milestones 13–14 run the original in-game UI and supported main/selection/options flows. Original menus are now the default; the outside sidebar is hidden diagnostic tooling (F2).
 
-Current implemented build: **Milestone 13** restores original UI drawing and escape interaction (details below). **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
+Current implemented build: **Milestone 14** restores original menu flows (see latest section). **Milestone 13** restores original UI drawing and escape interaction (details below). **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
 
 ## Initial preview: working at that milestone
 
@@ -446,3 +446,28 @@ build/native/ui_runtime_test build/web/assets/runtime.rlbin
 ### Next fidelity milestone
 
 Restore the original main menu, car/map selection and options through browser-safe event scheduling using this font/drawing path. The diagnostic launcher is not a substitute for those menus. Replay/network UI, complete original configuration/progression and renderer/audio reference validation remain unfinished.
+
+
+## Milestone 14 — original main, selection and options menus
+
+The default entry now runs `InterfaceMainLoop` and the original Quick Race flow, not the external diagnostic launcher. Original `interface.cpp`, `interfaceoptions.cpp`, `mapselection.cpp`, `carselection.cpp` and broader `interfaceutil.cpp` drawing/input logic run through the UI capture backend. Original authored wording, layouts, fades, descriptions and challenge locks remain; no replacement menu state machine or proprietary SDK code was introduced.
+
+### Platform bridge and supported scope
+
+- `platform/menu_runtime.*` adapts clock, browser input/focus, yielding, capability filtering, asset requests and the original `RunGame` handoff. Emscripten Asyncify suspends blocking loops with a 16 ms sleep. The yield callback renders menu/race frames because an Asyncify sleep also suspends the Emscripten main loop. Published menu frames remain visible between draws.
+- Quick Race supports City Short Circuit / High Speed Loop, normal/reverse, original lap choices, Simulation, Daylight, three loaded car models/paint variants and at most one opponent. Original player-car challenge locks are preserved (initially Mini); the diagnostic harness can exercise all three models, but the original menu does not bypass locks.
+- Unsupported modes, Time Trial/multiplayer/challenges/about, extra opponents, weather and unavailable options are disabled with an explicit browser-port description; activation is rejected as well as dimmed. No fabricated online/progression success. Replay backgrounds remain off.
+- Supported original Gameplay options: units, HUD transparency and guide signs. Audio: sound volume and interface sounds. Original interface sound events reach the browser audio backend. Control/video/analog/rebinding/taunt/OS-music features remain unavailable.
+- Five menu preferences use separate `redline.browser.menu-options.v1` storage, bound to the source hash, with bounds/type/size checks. Denied/corrupt/unknown data does not block menus or get overwritten. Existing diagnostic race/PB storage remains separate; AI/demo/disqualified runs remain ineligible. This is not original progression or a verified leaderboard.
+- Original menu requests queue track/paint loading, await explicit acknowledgement, then start the portable race. Escape Exit returns to the original main menu; Quit freezes the final frame and asks for reload. Menu allocations are tracked for failure cleanup. Portable fixes initialize scrolling and replace a negative `char` color sentinel with an `int` for unsigned-char targets.
+- Car previews retain original placement/rotation and authored wheel pose, using the existing provisional WebGL model backend, not a full restored original car renderer. Racing wheel transforms and physics are unchanged.
+- Manifest **v6** must be rebuilt with the frontend: **123 meshes / 190 textures / ~112.9 MiB**. Original paint variants load on demand and are cached; required UI sprites do not use placeholder art.
+- **F2 / Browser tools** exposes diagnostics; `?diagnostics=1` retains the studio/test harness and `?race=1` direct racing. Neither is the target main menu.
+
+### Verification and remaining gaps
+
+Native and ASan/UBSan CTest **15/15**, stock menu/UI/vehicle/scenery/AI integrations, Node wasm menu/UI integrations and all native/wasm trace/lap comparisons pass. Scheduler tests traverse original options/map/mode/car/opponents, race return and quit, including rejected race handoff cleanup. Native/wasm physics tolerances remain unchanged: solo position ≤0.000122 m; AI snapshot components ≤0.189484; 14 full-lap/soak fixtures ≤0.200012 s total-time difference.
+
+`tests/browser_menus.cjs` covers default entry, disabled entries and locks, persisted Gameplay/Audio settings, map/direction/laps, car/paint/opponent selection, human acceleration, original menu return and mobile/GL checks. `browser_menu_failures.cjs` covers denied/unknown/corrupt preference storage and a failed paint fetch without an uncaught page exception. Existing smoke, UI, effects, tracks, directions, profile, rendering and ground-effects browser suites pass with diagnostic entry explicit. A real-time reverse High Speed Loop AI lap on the Asyncify build finishes without recovery in **76.693 s** simulated, with original results/frozen clock/restart verified.
+
+Still unfinished: full original configuration/progression, replay backgrounds, network/replay/about/unsupported modes, broader content and exact renderer/audio/reference parity. The 3D preview, lighting/contact shadows and calibrated audio remain provisional. Embedded-window audio is a separate known issue; standalone browser audio works. No original-Mac pixel/audio parity is claimed.

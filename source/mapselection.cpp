@@ -2,6 +2,11 @@
 //let the user select a map
 
 #include <stdio.h>
+#include <cmath>
+#include <cctype>
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/menu_runtime.h"
+#endif
 #include <string.h>
 #include "gamemem.h"
 #include "fileio.h"
@@ -51,7 +56,11 @@ void GetAvailableMaps(int *availableMaps,int *mapCount,int demoOnly)
 					int demook=false;
 					if(i==FileGetReference("city2.mapinfo"))demook=true;
 					if(i==FileGetReference("highspeed.mapinfo"))demook=true;
-					if(!mapInfo->hideMap&&(demook||!demoOnly))
+					if(!mapInfo->hideMap&&(demook||!demoOnly)
+#ifdef REDLINE_PORTABLE_UI
+                        &&redline::menus::MapAllowed(i)
+#endif
+                    )
 						availableMaps[(*mapCount)++]=i;
 				}
 	qsort(availableMaps,*mapCount,sizeof(tFileRef),CompareMaps);
@@ -72,7 +81,11 @@ void GetAvailableEnvironments(int *availableEnvironments,int *environmentCount,i
 					if(i==FileGetReference("rain.env"))ok=true;
 					if(i==FileGetReference("snow.senv"))ok=true;
 					if(i==FileGetReference("sunset.env"))ok=true;
-					if(!timeTrial||ok)
+					if((!timeTrial||ok)
+#ifdef REDLINE_PORTABLE_UI
+                        &&i==FileGetReference("daylight.env")
+#endif
+                    )
 						availableEnvironments[(*environmentCount)++]=i;
 				}
 }
