@@ -9,7 +9,6 @@
 #include "vehicle_runtime.h"
 #include <cmath>
 #include <algorithm>
-int TracksAdd(tVector3,tVector3,tVector3,float,int,float,int){return 0;}
 namespace {std::vector<SoundEvent> events;}
 void PortableSoundEvent(int reference,float volume,int actor){if(reference>=0&&std::isfinite(volume)&&volume>0&&events.size()<64)events.push_back({reference,std::min(volume,4.f),actor});}
 const std::vector<SoundEvent>& PortableSoundEvents(){return events;}

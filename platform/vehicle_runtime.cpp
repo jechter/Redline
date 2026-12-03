@@ -10,6 +10,7 @@
 #include "collision.h"
 #include "random.h"
 #include "particles.h"
+#include "tracks.h"
 #include "effects_runtime.h"
 #include <cmath>
 #include <cstring>
@@ -107,7 +108,7 @@ tGameEntity* createDriver(const char* name,int slot,bool ai){
 }
 }
 void PortableStopVehicle(){
-    ParticlesClear();PortableClearSoundEvents();
+    ParticlesClear();TracksClear();PortableClearSoundEvents();
     state.reset();gConfig=nullptr;gFirstEntity=nullptr;gViewedEntity=nullptr;gCameraEntity=nullptr;gMapEnv=nullptr;
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;

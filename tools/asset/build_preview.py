@@ -218,7 +218,7 @@ def main():
         center=[sum(axis)/2 for axis in bounds]
         tracks.append(dict(name=text(fields['name']),source=source,objects=objects,
                            center=center,distance=900,probe=90.5,mapPath=[[p[0],p[2]] for p in path]))
-    effects={name:b.texture(name) for name in ['spark.pct','exhaustsmoke.pct','exhaustfire.pct','smoke.pct','dirt.pct']}
+    effects={name:b.texture(name) for name in ['spark.pct','exhaustsmoke.pct','exhaustfire.pct','smoke.pct','dirt.pct','tracks-tarmac.pct','tracks-dirt.pct','tracks-rain.pct']}
     result=dict(version=4,cars=cars,tracks=tracks,effects=effects,audio=audio,
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)

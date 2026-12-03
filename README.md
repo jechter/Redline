@@ -23,6 +23,8 @@ Car studio/track inspection remains available: drag to orbit, scroll/pinch to zo
 
 **Rendering:** opaque texels in alpha materials now write depth, while soft-alpha triangles are sorted globally back-to-front. This fixes inner wheel faces showing through the outer rim/sidewall without changing wheel transforms. Explicit alpha-test and force-opaque face flags are preserved.
 
+**Lighting and road effects:** environment-directional lighting, road-conforming soft car contact shadows, and original tire skid strips now work. The Presentation panel can toggle them independently. Shadows are an approximate browser receiver effect, not restored legacy stencil volumes; skid marks persist until buffer eviction/reset or disabling them.
+
 **Presentation:** the in-game HUD includes a tachometer, gear, throttle/brake bars and course minimap. Original exhaust/tire smoke, dust and collision sparks use a separate cosmetic random stream; the Presentation panel can disable them. Click **Enable sound** (or press **M** while racing) to unlock original engine/hall, skid, wind and crash samples. Volume and mute are explicit; audio stops on pause, focus loss and leaving the race. Horn/turbo/music and exact legacy mixer parity are not restored.
 
 Race choices and clean manual personal-best laps are saved locally on this browser/origin. Times are separated by car, track, direction and opponent setup; AI demos do not qualify. The **Local profile** panel reports storage failures and can clear only Redline’s saves. This is not a verified leaderboard or restored original progression. Explicit URL choices override saved settings; reloading without `race=1` returns to the studio rather than automatically driving.

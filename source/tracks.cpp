@@ -1,7 +1,15 @@
 //tracks.cpp
 //draw tire tracks on the road
 
+#ifndef REDLINE_PORTABLE
 #include <OpenGL/gl.h>
+#else
+#include "effects_runtime.h"
+#include <algorithm>
+#include <cmath>
+#include <climits>
+static bool tracksEnabled=true;
+#endif
 #include "textures.h"
 #include "fileio.h"
 #include "vectors.h"
@@ -21,21 +29,36 @@
 #define kMaxIntensity 0.8
 #define kTrackTexScale 0.18
 
+#ifdef REDLINE_PORTABLE
+using tTrackSegment=EffectTrack;
+#else
 typedef struct{
 	tVector3 pos1l,pos1r,pos2l,pos2r,normal;
 	int texture;
 	float l1,l2;
 	float intensity1,intensity2;
 } tTrackSegment;
+#endif
 
 tTrackSegment gTrack[kMaxTrack];//track segment buffer
 int gNumTracks=0;
+#ifdef REDLINE_PORTABLE
+std::int64_t gTrackIndexShift=0;
+#else
 int gTrackIndexShift=0;
+#endif
 
 //Add a new segment of tire tracks, going from pos1 to pos2
 //attach specifies a track segment which links to this one
 int TracksAdd(tVector3 pos1,tVector3 pos2,tVector3 normal,float width,int texture,float intensity,int attach)
 {
+#ifdef REDLINE_PORTABLE
+    auto finite=[](tVector3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);};
+    if(gTrackIndexShift>INT_MAX-kMaxTrack||!tracksEnabled||!finite(pos1)||!finite(pos2)||!finite(normal)||!std::isfinite(width)||width<=0||width>5||!std::isfinite(intensity)||intensity<=0||texture<0||sqr(pos2-pos1)<1e-10f||sqr((pos1-pos2)%normal)<1e-10f)return 0;
+    if(!std::isfinite(sqr(pos2-pos1))||!std::isfinite(sqr((pos1-pos2)%normal)))return 0;
+    intensity=std::min(intensity,1.f);
+#endif
+
 	//is there any space left in the track segment buffer?
 	if(gNumTracks>=kMaxTrack)
 	{
@@ -66,6 +89,18 @@ int TracksAdd(tVector3 pos1,tVector3 pos2,tVector3 normal,float width,int textur
 	gTrack[gNumTracks].l2=~(pos2-pos1);
 	
 	
+#ifdef REDLINE_PORTABLE
+    // Portable handles are one-based (zero is the wheel's no-attachment sentinel).
+    // Reject evicted, stale-after-clear, future and changed-surface attachments.
+    auto previous=std::int64_t(attach)-gTrackIndexShift-1;
+    if(previous>=0&&previous<gNumTracks&&gTrack[previous].texture==texture){
+        auto& p=gTrack[previous];auto& n=gTrack[gNumTracks];
+        p.pos2l=n.pos1l;p.pos2r=n.pos1r;
+        p.l2=p.l1+~(p.pos2l-p.pos1l);p.intensity2=adjustedIntensity;
+        n.l1+=p.l2;n.l2+=p.l2;
+    }
+    return (++gNumTracks)+gTrackIndexShift;
+#else
 	//does attach correspods to a given Track Segment in the Buffer?
 	if(attach-gTrackIndexShift>0)
 	{
@@ -79,14 +114,19 @@ int TracksAdd(tVector3 pos1,tVector3 pos2,tVector3 normal,float width,int textur
 		gTrack[gNumTracks].l2+=lOffs;	
 	}
 	return (gNumTracks++)+gTrackIndexShift;
+#endif
 }
 
 //clear the Track Segment Buffer
 void TracksClear()
 {
+#ifdef REDLINE_PORTABLE
+    gTrackIndexShift+=gNumTracks+1; // invalidate wheel-held handles on clear/toggle
+#endif
 	gNumTracks=0;
 }
 
+#ifndef REDLINE_PORTABLE
 //Render the Tracks
 void TracksRender(tVector3 *clipPlanes)
 {
@@ -136,3 +176,7 @@ void TracksRender(tVector3 *clipPlanes)
 		}	
 	glPopAttrib();
 }
+#else
+void PortableTracksEnable(bool enabled){tracksEnabled=enabled;if(!enabled)TracksClear();}
+const std::vector<EffectTrack>& PortableTracks(){static std::vector<EffectTrack> result;result.assign(gTrack,gTrack+gNumTracks);return result;}
+#endif

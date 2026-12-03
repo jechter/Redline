@@ -174,7 +174,8 @@ async function switchTrack(next){
   }
 }
 $('drive').onclick=startDrive;
-$('particlesEnabled').onchange=()=>runtime?._rl_particles_enable($('particlesEnabled').checked?1:0);
+const presentationControls=[['particlesEnabled','_rl_particles_enable'],['lightingEnabled','_rl_lighting_enable'],['shadowsEnabled','_rl_shadows_enable'],['tracksEnabled','_rl_tracks_enable']];
+for(const [id,method] of presentationControls)$(id).onchange=()=>runtime?.[method]($(id).checked?1:0);
 $('soundToggle').onclick=async()=>{if(sound){await sound.toggle();soundLabels();}};
 $('soundVolume').oninput=()=>sound?.setVolume(Number($('soundVolume').value)/100);
 function soundLabels(){if(sound){$('soundStatus').textContent=sound.status;$('soundToggle').textContent=sound.enabled?(sound.context?.state==='running'?'Mute sound':'Resume sound'):'Enable sound';}}
@@ -300,6 +301,7 @@ requestAnimationFrame(animate);
   $('checked').textContent=Object.values(scene.validation).reduce((a,b)=>a+b,0).toLocaleString();
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
+  for(const [id,method] of presentationControls)runtime[method]($(id).checked?1:0);
   sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);hud=new RedlineHUD($('hudCanvas'));
   selectView('studio');window.redlinePreview={runtime,scene};window.redlineAudio=sound;
   if(params.get('race')==='1')startDrive();

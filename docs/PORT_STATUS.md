@@ -1,6 +1,6 @@
 # Port status — racing, effects and depth-correct transparency
 
-Current: **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
+Current: **Milestone 12** adds directional environment lighting, approximate road-conforming car contact shadows and persistent original tire skid marks. **Milestone 11** fixes the global mesh transparency/depth pipeline, including the deferred tire sidewall/rim occlusion artifact, without changing wheel transforms or physics. Milestone 10 adds original particles, racing instruments and browser audio; Milestone 09 adds browser-local selections and eligible personal-best laps. Earlier sections retain historical milestone reports, not a complete description of today's build.
 
 ## Initial preview: working at that milestone
 
@@ -379,3 +379,32 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_rendering.cjs
 ### Remaining and next
 
 Triangle-centroid sorting is not order-independent transparency: intersecting/cyclic transparent surfaces can still require splitting or a more advanced technique. Particles retain their separate sorted pass rather than a unified mesh/particle transparency queue. Full physical-GPU/cross-browser performance and original-Mac visual parity remain unverified. Next: lighting/shadows and persistent tire skid marks, then wider stock-track/multi-opponent coverage and horn/turbo/Doppler audio. The old blanket deferral of tire alpha/depth work is now resolved for this milestone; no wheel flipping was introduced.
+
+
+## Milestone 12 — directional lighting, contact shadows and tire skid marks
+
+### Working
+
+- The browser shader now uses the original environment's light direction (with map override) and ambient/diffuse colors. World diffuse is calibrated at **0.25 ×** the source value for this simplified texture shader; this is not complete fixed-function/material lighting parity. A neutral studio light remains available. Lambert diffuse is one-sided rather than `abs(dot(...))`, with back-face normal reversal only for explicitly two-sided materials. **Environment lighting** toggles the new path against the previous diagnostic shading.
+- Both active cars receive soft, approximate **contact shadows**. A subdivided footprint follows original road-contact heights, uses original shadow color/intensity and sun direction, and fades with airborne height. Queries use local copies of the road index, never actor cache fields. These are a new browser approximation, **not restored stencil shadow volumes**, scenery shadows or arbitrary mesh/bridge shadow receivers.
+- Original `tracks.cpp` strip generation is compiled without its old GL draw backend. The existing full-simulation `CarCreateEffects()` decides when wheels emit marks, every fifth physics tick, using original surface slip thresholds/textures, width, intensity, UV continuity and 0.02 m ground lift. No synthetic slipping, handling changes or RNG draws were added. The original assisted AI physics does not run that full wheel-effect emitter; this milestone does not invent opponent tire-slip telemetry.
+- Marks persist across render frames/pause until the original **512-segment** buffer evicts 256 old segments, or until reset/stop/toggle clears them. Portable attachment handles are one-based, bounds checked, texture checked and invalidated on clear, fixing the original zero-sentinel/stale/first-segment ambiguity. Nonfinite/degenerate geometry is rejected. Handle allocation stops safely if integer ID space is exhausted, rather than wrapping into stale handles.
+- Three original track textures join the five particle textures in the additive manifest-v4 effects catalog (**146 textures**, 101 meshes, 46 WAVs; bundle still ~80.2 MiB). **Rebuild frontend and assets together.** The new depth-tested/depth-write-disabled ground pass renders after mesh solid coverage and before soft glass/particles, batches matching track textures and fades distant marks to limit aliasing. Shadow and mark state do not leak into later mesh/particle passes.
+- Presentation switches are session-only. Disabling **Tire skid marks** clears its buffer; pause preserves it. Existing wheel transforms, 75 Hz scheduler, force equations, full-human/assisted-AI distinction and personal-best ruleset remain unchanged.
+
+### Verification
+
+- Native and Clang ASan/UBSan CTest **13/13** pass, plus full stock vehicle/scene/AI integrations. New track tests cover width/lift/intensity/continuity, repeated bounded eviction, changed texture, stale/future/negative/extreme handles, clear/toggle and nonfinite/degenerate inputs.
+- Vehicle fixtures compare exact snapshots and gameplay RNG with particles/marks on versus off while the other run performs extra shadow-style road queries. They also verify actor road indices stay unchanged. Native/Node wasm trace and 14 full-lap/soak suites retain existing tolerances; the new track tests run under Node/wasm too.
+- Real WebGL pixel tests distinguish upward/downward normals with directional lighting; the old `abs(dot)` path produces matching brightness for the same pair. Existing cutout, solid-alpha, soft-glass, transformed sorting and wheel-side tests still pass.
+- `tests/browser_ground_effects.cjs` uses real keyboard launch slip to create marks and proves **actual framebuffer pixels change** when in-view marks/shadows are disabled. It checks persistence under pause, bounded counts, reset/stop/toggle cleanup, two-car shadow submission, GL errors and mobile layout. It deliberately reframes the camera to keep the launch-slip marks in view instead of treating off-screen marks as a renderer failure.
+- Existing smoke, effects/audio, track/cache/retry, direction and local-profile browser suites pass. A real-time reverse High Speed AI lap still completes in **76.693 s** simulated time with no recovery and finish/frozen-clock/reset checks.
+
+```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_rendering.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_ground_effects.cjs
+```
+
+### Remaining
+
+No claim of original-Mac visual parity or physical-GPU/cross-browser performance. Per-material lighting colors/specular/environment reflections, original stencil/scenery shadows, night/headlights, advanced intersecting/particle transparency and mark distance-mipmap parity remain incomplete. Next expand stock-track coverage, then multi-opponent grids and horn/turbo/Doppler audio in separately tested milestones.

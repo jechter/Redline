@@ -11,3 +11,7 @@ struct SoundEvent {int reference;float volume;int actor;};
 void PortableSoundEvent(int reference,float volume,int actor);
 const std::vector<SoundEvent>& PortableSoundEvents();
 void PortableClearSoundEvents();
+
+struct EffectTrack {tVector3 pos1l,pos1r,pos2l,pos2r,normal;int texture;float l1,l2,intensity1,intensity2;};
+void PortableTracksEnable(bool enabled);
+const std::vector<EffectTrack>& PortableTracks();

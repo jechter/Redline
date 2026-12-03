@@ -24,6 +24,10 @@ const assert=require('node:assert/strict');const {chromium}=require('playwright'
   draw(95,quad(1),hole,solid);out.forced=await pixel(95);
   // Moving past two double-sided glass layers must reverse their order.
   draw(96,[...quad(1),...quad(0,.75)],glass,alpha);out.front=await pixel(96);out.back=await pixel(96,Math.PI);
+  const normal=(y)=>quad(0).map((v,i)=>i%10===4?y:i%10===5?0:v);
+  draw(97,normal(1),rb,1);draw(98,normal(-1),rb,1);out.up=await pixel(97);out.down=await pixel(98);
+  r._rl_lighting_enable(0);out.legacyUp=await pixel(97);out.legacyDown=await pixel(98);r._rl_lighting_enable(1);
+  await pixel(96);
   out.stats=r._rl_render_stats?Array.from(r.HEAPU32.subarray(r._rl_render_stats()/4,r._rl_render_stats()/4+5)):[];out.error=r._rl_gl_error();return out;
  });
  const near=(got,expected)=>got.slice(0,3).every((x,i)=>Math.abs(x-expected[i])<=3);
@@ -31,6 +35,7 @@ const assert=require('node:assert/strict');const {chromium}=require('playwright'
  assert.ok(near(results.glass,[128,63,64]),JSON.stringify(results));assert.ok(near(results.transformed,[128,63,64]),JSON.stringify(results));
  assert.ok(near(results.test,[0,0,255]),JSON.stringify(results));assert.ok(near(results.forced,[255,0,0]),JSON.stringify(results));
  assert.ok(results.front[0]>results.front[2]+50&&results.back[2]>results.back[0]+50,JSON.stringify(results));
+ assert.ok(results.up[0]>results.down[0]*1.5,JSON.stringify(results));assert.ok(Math.abs(results.legacyUp[0]-results.legacyDown[0])<2);
  assert.ok(results.stats[1]>0&&results.stats[2]>0&&results.stats[3]>0);assert.equal(results.error,0);
  // Original stock car materials and both wheel sides, with ordinary camera orbit.
  for(const car of ['0','1','2']){
@@ -41,5 +46,5 @@ const assert=require('node:assert/strict');const {chromium}=require('playwright'
   }
  }
  assert.deepEqual(errors,[]);
- console.log('PASS: GPU pixels for depth-writing alpha cores, transparent holes, global/within-mesh soft-alpha order, transformed instances, explicit alpha-test and forced-opaque faces.');
+ console.log('PASS: GPU pixels for depth-writing alpha cores, transparent holes, global/within-mesh soft-alpha order, transformed instances, explicit alpha-test, forced-opaque faces and directional lighting.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

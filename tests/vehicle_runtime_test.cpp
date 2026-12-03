@@ -2,6 +2,8 @@
 #include "runtime_assets.h"
 #include "fixed_step.h"
 #include "effects_runtime.h"
+#include "tracks.h"
+#include "collision.h"
 #include "particles.h"
 #include "environment.h"
 #include "gameframe.h"
@@ -19,12 +21,13 @@ float CalcLateralForce(float,float);
 namespace {
 using Snapshot=std::array<float,12>;
 Snapshot sample(){auto* e=PortableVehicle();auto* p=static_cast<tCarPhysics*>(e->physics);return {e->pos.x,e->pos.y,e->pos.z,e->velo.x,e->velo.y,e->velo.z,p->rpm,float(p->gear),p->wheels[0].suspension,p->wheels[2].angularVelo,p->throttle,p->brake};}
-std::vector<Snapshot> run(const char* car,bool trace){
+std::vector<Snapshot> run(const char* car,bool trace,bool queryRoad=false){
     PortableStartVehicle(car);assert(gEnvironment->gravity>9&&gEnvironment->airDensity>1);
     std::vector<Snapshot> result;float peak=0;
     for(int i=0;i<1125;i++){
         VehicleInput input;input.throttle=i>=375&&i<975;input.brake=i>=975;
         PortableSetVehicleInput(input);PortableVehicleTick();
+        if(queryRoad){auto* actor=PortableVehicle();int original=actor->lastRoadIndex;for(float x:{-1.f,0.f,1.f})for(float z:{-2.f,0.f,2.f}){int local=original;tVector3 normal{};GetGroundOffset(actor->pos+Vector(x,0,z),&local,&normal,nullptr);}assert(actor->lastRoadIndex==original);}
         auto* e=PortableVehicle();auto* p=static_cast<tCarPhysics*>(e->physics);
         assert(p->car.numWheels==4);for(auto n:sample())assert(std::isfinite(n));
         if(i==374){assert(p->onGround);assert((~e->velo)<.1f);}
@@ -57,9 +60,9 @@ int main(int argc,char** argv){
             assert(std::abs(static_cast<tCarPhysics*>(PortableVehicle()->physics)->steering)>.1f);
         }
         // Cosmetic emission and disabling it cannot perturb gameplay state or RNG.
-        PortableParticlesEnable(true);auto withEffects=run("500gt.car",false);int randomWith=RandomInt(0,10000000);
-        PortableParticlesEnable(false);auto withoutEffects=run("500gt.car",false);assert(withEffects==withoutEffects);assert(RandomInt(0,10000000)==randomWith);
-        assert(PortableParticles().empty());PortableParticlesEnable(true);
+        PortableParticlesEnable(true);PortableTracksEnable(true);auto withEffects=run("500gt.car",false);int randomWith=RandomInt(0,10000000);
+        PortableParticlesEnable(false);PortableTracksEnable(false);auto withoutEffects=run("500gt.car",false,true);assert(withEffects==withoutEffects);assert(RandomInt(0,10000000)==randomWith);
+        assert(PortableParticles().empty()&&PortableTracks().empty());PortableParticlesEnable(true);PortableTracksEnable(true);
         tParticlesDef def{};ParticlesInitDef(&def);def.maxLife=1;def.maxSpread=def.maxVelo=0;def.xSize=def.ySize=1;def.a=1;
         PortableParticlesReset(123);ParticlesCreate(5,Vector(0,0,0),Vector(1,0,0),&def);auto particles=PortableParticles();assert(particles.size()==5);
         ParticlesProcess();for(const auto& p:PortableParticles())assert(p.pos.x>0&&p.a>=0&&p.a<=1);
@@ -76,7 +79,7 @@ int main(int argc,char** argv){
             for(int f=0;f<rate*15;f++)display.advance(1.0/rate,[]{int i=gFrameCount;PortableSetVehicleInput({i>=375&&i<975,i>=975,false,false,false});PortableVehicleTick();});
             assert(gFrameCount==1125&&sample()==baseline);
         }
-        PortableStopVehicle();assert(PortableVehicle()==nullptr);PortableUnmountAssets();
+        PortableStopVehicle();assert(PortableTracks().empty());assert(PortableVehicle()==nullptr);PortableUnmountAssets();
     }
     std::puts("PASS: original tire/car/control/ground-collision physics, repeatable seeds, throttle/brake/steer, fixed 75 Hz cadence");
 }

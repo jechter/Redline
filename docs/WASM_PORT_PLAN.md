@@ -235,7 +235,7 @@ Preserve useful gameplay message concepts, but version and bounds-check a new ex
 - **Browser tests:** loading/progress/failure, responsive input, 60/120/144 Hz displays, tab suspension, no stuck keys, repeated race/menu transitions, persistence after reload, storage denial, gamepad disconnection and audio resume.
 - **Reference evidence:** if the original Mac game can still run, record a stock lap and capture menus, car selection, shadows, rain/night/fog, audio loops and replay behavior. That gives a stronger parity target than code inspection alone.
 
-**Immediate next action:** continue renderer fidelity with lighting/shadows and persistent tire skid marks, then broaden stock tracks and AI grids and complete horn/turbo/Doppler audio. Browser-local selections/PBs and initial original-sample audio already work. Preserve original full human/assisted AI physics and fixed 75 Hz timing; add incremental regression gates rather than changing handling to fit new presentation features.
+**Immediate next action:** broaden stock-track coverage, then AI grids and horn/turbo/Doppler audio. Milestones 11–12 now cover global mesh alpha/depth, initial directional lighting/contact shadows and persistent original skid strips. Full stencil/scenery shadows and material-lighting parity remain future fidelity work. Preserve original full human/assisted AI physics and fixed 75 Hz timing; add incremental regression gates rather than changing handling to fit presentation features.
 
 
 ### Milestone 10 update
@@ -246,3 +246,8 @@ Initial original-simulation particle effects, racing instruments/minimap and ges
 ### Milestone 11 update
 
 The user approved tackling the previously deferred global mesh transparency/depth correction. It is now implemented and pixel-tested, with visible tire rim/sidewall occlusion corrected and wheel transforms unchanged. No simulation or record ruleset change. Lighting/shadows/skid marks remain the next presentation milestone; see `PORT_STATUS.md`.
+
+
+### Milestone 12 update
+
+Initial environment-directional lighting, approximate road-conforming soft car contact shadows and persistent original full-simulation tire strips are implemented and independently switchable. Native/wasm tests cover bounded strip lifecycle and effects/query physics-RNG parity; browser tests prove visible shadow/mark pixel changes and directional-normal shading. These are not restored stencil volumes or complete material-lighting parity. See `PORT_STATUS.md`; wider track coverage is next.

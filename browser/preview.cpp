@@ -16,6 +16,7 @@
 #include "effects_runtime.h"
 #include "roads.h"
 #include "render_policy.h"
+#include "tracks.h"
 #include <map>
 #include "fileio.h"
 #include "carphysics.h"
@@ -28,7 +29,7 @@ static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static std::vector<Draw> draws;
 static GLuint program, white;
-static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, phaseLoc;
+static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, phaseLoc, environmentLightingLoc, sunDirectionLoc, ambientLightLoc, sunLightLoc;
 static GLuint transparentIndices=0;
 // Opaque draws, solid-alpha draws, alpha triangles, blend batches, visible instances.
 static unsigned renderStats[5]={};
@@ -94,6 +95,9 @@ static void renderParticles(const float* view,const float* projection,tVector3 e
     for(const auto& b:batches){glBlendFunc(GL_SRC_ALPHA,b.additive?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);glBindTexture(GL_TEXTURE_2D,textures[b.texture]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glDrawArrays(GL_TRIANGLES,b.start,b.count);}
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);
 }
+#include "ground_effects.h"
+static GroundEffectsRenderer groundEffects;
+static bool shadowsEnabled=true,lightingEnabled=true;
 static void render() {
     if(driveRunning){
         double now=emscripten_get_now();double elapsed=lastDriveTime?(now-lastDriveTime)/1000:0;lastDriveTime=now;
@@ -115,6 +119,13 @@ static void render() {
     soundEye=eye;soundRight=Vector(view[0],view[4],view[8]);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
     glUniform1f(fogLoc,activeScene<100?0.f:.0006f);
+    tVector3 light=Vector(.4f,.8f,.5f),ambient=Vector(.35f,.35f,.35f),diffuse=Vector(.65f,.65f,.65f);
+    if(activeScene>=100&&gEnvironment){ambient=gEnvironment->ambient;diffuse=gEnvironment->diffuse*.25f;light=gMapEnv&&!VectorZero(gMapEnv->lightDir)?gMapEnv->lightDir:gEnvironment->lightDir;}
+    if(sqr(light)<1e-8f)light=Vector(0,1,0);else light=!light;
+    glUniform1i(environmentLightingLoc,lightingEnabled);
+    glUniform3f(sunDirectionLoc,light.x,light.y,light.z);
+    glUniform3f(ambientLightLoc,ambient.x,ambient.y,ambient.z);
+    glUniform3f(sunLightLoc,diffuse.x,diffuse.y,diffuse.z);
     struct PreparedDraw {const Draw* source;tMatrix4 model;tMatrix3 normals;};
     static std::vector<PreparedDraw> prepared;prepared.clear();
     static std::vector<redline::TransparentTriangle> transparent;transparent.clear();
@@ -180,6 +191,8 @@ static void render() {
             bindDraw(item);glDrawArrays(GL_TRIANGLES,d.first,d.count);++renderStats[phase];
         }
     }
+    // Ground receivers belong after solid coverage but before glass/particles.
+    if(activeScene==101&&vehicle){groundEffects.render(view,projection,shadowsEnabled,particleTextures,textures,white);glUseProgram(program);}
     std::stable_sort(transparent.begin(),transparent.end(),redline::FartherFirst);
     // One streamed index buffer preserves global triangle order while combining
     // adjacent triangles from the same instance into a draw (no vertex copies).
@@ -280,6 +293,12 @@ EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){
     std::copy(v,v+14,driveResult);return driveResult;
 }
 EMSCRIPTEN_KEEPALIVE void rl_bind_particle(const char* name,int texture){int ref=FileGetReference(const_cast<char*>(name));if(ref>=0&&texture>=0&&texture<int(textures.size()))particleTextures[ref]=texture;}
+EMSCRIPTEN_KEEPALIVE void rl_shadows_enable(int enabled){shadowsEnabled=enabled!=0;}
+EMSCRIPTEN_KEEPALIVE void rl_lighting_enable(int enabled){lightingEnabled=enabled!=0;}
+EMSCRIPTEN_KEEPALIVE void rl_tracks_enable(int enabled){PortableTracksEnable(enabled!=0);}
+EMSCRIPTEN_KEEPALIVE int rl_skid_count(){return int(PortableTracks().size());}
+EMSCRIPTEN_KEEPALIVE int rl_shadow_count(){return activeScene==101&&driveRunning?int(groundEffects.shadowCount):0;}
+EMSCRIPTEN_KEEPALIVE int rl_skid_draw_count(){return activeScene==101&&driveRunning?int(groundEffects.trackCount):0;}
 EMSCRIPTEN_KEEPALIVE int rl_particle_count(){return int(PortableParticles().size());}
 EMSCRIPTEN_KEEPALIVE void rl_particles_enable(int enabled){PortableParticlesEnable(enabled!=0);}
 EMSCRIPTEN_KEEPALIVE const float* rl_hud_state(){
@@ -358,14 +377,19 @@ n=normalMatrix*normal;texcoord=uv;lightcoord=uv2;})";
 precision highp float;
 in vec3 n;in vec2 texcoord;in vec2 lightcoord;in float depth;
 uniform sampler2D diffuseMap,lightMap;uniform int flags,phase;uniform float fogDensity,solidAlpha;
+uniform bool environmentLighting;uniform vec3 sunDirection,ambientLight,sunLight;
 out vec4 color;
 void main(){vec4 c=texture(diffuseMap,texcoord);
 if((flags&16)!=0&&c.a<=0.5)discard;
 // Exact complement between the depth-writing solid core and blended fringe.
 if(phase==1&&c.a<solidAlpha)discard;
 if(phase==2&&(c.a<=0.0||c.a>=solidAlpha))discard;
-float light=(flags&2048)!=0?1.0:0.55+0.45*abs(dot(normalize(n),normalize(vec3(.4,.8,.5))));
-vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*light;
+vec3 illumination=vec3(1.0);
+if((flags&2048)==0){
+    vec3 normal=normalize(n);if((flags&1)!=0&&!gl_FrontFacing)normal=-normal;
+    illumination=environmentLighting?ambientLight+sunLight*max(dot(normal,sunDirection),0.0):vec3(0.55+0.45*abs(dot(normalize(n),normalize(vec3(.4,.8,.5)))));
+}
+vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*illumination;
 
 if((flags&16777216)!=0)rgb=vec3(.1,.95,.7);
 float fog=1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,vec3(.46,.62,.72),fog);
@@ -377,6 +401,8 @@ color=vec4(rgb,phase==2?c.a:1.0);})";
     viewLoc=glGetUniformLocation(program,"view");projLoc=glGetUniformLocation(program,"projection");
     modelLoc=glGetUniformLocation(program,"model");normalLoc=glGetUniformLocation(program,"normalMatrix");
     flagsLoc=glGetUniformLocation(program,"flags");phaseLoc=glGetUniformLocation(program,"phase");fogLoc=glGetUniformLocation(program,"fogDensity");
+    environmentLightingLoc=glGetUniformLocation(program,"environmentLighting");sunDirectionLoc=glGetUniformLocation(program,"sunDirection");
+    ambientLightLoc=glGetUniformLocation(program,"ambientLight");sunLightLoc=glGetUniformLocation(program,"sunLight");
     glUniform1f(glGetUniformLocation(program,"solidAlpha"),redline::kSolidAlpha);
     glUniform1i(glGetUniformLocation(program,"diffuseMap"),0);glUniform1i(glGetUniformLocation(program,"lightMap"),1);
     glGenTextures(1,&white);glBindTexture(GL_TEXTURE_2D,white);uint8_t pixel[4]={255,255,255,255};
