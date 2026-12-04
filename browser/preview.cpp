@@ -57,7 +57,7 @@ static const auto& trackNames=redline::menus::Maps();
 static int selectedEnvironment=0;
 static double lastDriveTime=0;
 static float driveResult[14]={},raceResult[21]={};
-static tVector3 soundEye{},soundRight{1,0,0};
+static tVector3 soundEye{},soundRight{1,0,0},soundCameraVelocity{};
 
 static GLuint shader(GLenum type,const char* src) {
     GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
@@ -94,6 +94,19 @@ static void renderParticles(const float* view,const float* projection,tVector3 e
     std::vector<float> vertices;struct Batch{int texture,start,count;bool additive;};std::vector<Batch> batches;
     tVector3 right=Vector(view[0],view[4],view[8]),up=Vector(view[1],view[5],view[9]);
     for(auto* p:sorted){
+        if(p->environmental&&p->streak&&sqr(p->velo)>1e-6f){
+            // Exact crossed-quads and cumulative multi offsets from DrawParticleList.
+            tMatrix3 orientation;*MatrixGetZVector(orientation)=(p->velo-soundCameraVelocity)*(1.f/(~p->velo));*MatrixGetYVector(orientation)=Vector(0,1,0);MatrixReAdjust(orientation);
+            auto x=*MatrixGetXVector(orientation),y=*MatrixGetYVector(orientation),z=*MatrixGetZVector(orientation);auto center=p->pos;
+            const float half=p->width*.5f,length=p->height*.1f*(~p->velo);
+            int tex=particleTextures[p->sprite],start=int(vertices.size()/9);if(batches.empty()||batches.back().texture!=tex||batches.back().additive)batches.push_back({tex,start,0,false});
+            for(int n=0;n<std::clamp(p->multi,1,16);n++){center=center+x*(std::sin(float(n))*n)+z*(std::cos(float(n))*n);
+                for(auto axis:{x,y}){tVector3 q[]={center+axis*half+z*length,center+axis*half-z*length,center-axis*half+z*length,center-axis*half-z*length};
+                    for(int i:{0,1,2,2,1,3}){float v[]={q[i].x,q[i].y,q[i].z,(i<2)?1.f:0.f,(i&1)?1.f:0.f,p->r,p->g,p->b,p->a};vertices.insert(vertices.end(),v,v+9);batches.back().count++;}
+                }
+            }
+            continue;
+        }
         tVector3 x=right*(p->width*.5f),y=up*(p->height*.5f);
         if(p->streak&&sqr(p->velo)>1e-6f){auto axis=!p->velo;auto side=axis%!(eye-p->pos);if(sqr(side)>1e-6f)x=!side*(p->width*.5f);y=axis*(p->height*.1f*(~p->velo));}
         int start=int(vertices.size()/9);int tex=particleTextures[p->sprite];
@@ -107,6 +120,8 @@ static void renderParticles(const float* view,const float* projection,tVector3 e
     for(const auto& b:batches){glBlendFunc(GL_SRC_ALPHA,b.additive?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);glBindTexture(GL_TEXTURE_2D,textures[b.texture]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glDrawArrays(GL_TRIANGLES,b.start,b.count);}
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);
 }
+#include "weather_lights.h"
+static WeatherLightsRenderer weatherLights;
 #include "ground_effects.h"
 #include "original_ui.h"
 static OriginalUIRenderer originalUI;
@@ -175,7 +190,13 @@ static void render() {
     tVector3 eye=at+Vector(std::sin(angle)*std::cos(pitch),std::sin(pitch),std::cos(angle)*std::cos(pitch))*distance;
     float view[16],projection[16];lookAt(view,eye,at);perspective(projection,float(width)/height);
     soundEye=eye;soundRight=Vector(view[0],view[4],view[8]);
-    if(activeScene>=100)skyRenderer.render(view,float(width)/height,textures);glUseProgram(program);
+    if(activeScene>=100)skyRenderer.render(view,float(width)/height,textures);
+    if(activeScene==101&&vehicle){
+        tMatrix3 camera;*MatrixGetXVector(camera)=-Vector(view[0],view[4],view[8]);*MatrixGetYVector(camera)=Vector(view[1],view[5],view[9]);*MatrixGetZVector(camera)=-Vector(view[2],view[6],view[10]);
+        PortableEffectsCamera(eye,vehicle->velo,camera);soundCameraVelocity=vehicle->velo;
+        float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};weatherLights.lightning(identity,projection);
+    }
+    glUseProgram(program);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
     glUniform1f(fogLoc,activeScene<100?0.f:.0006f);
     bool authoredFog=activeScene>=100&&gMapEnv&&gMapEnv->fogBegin>0&&gMapEnv->fogEnd>gMapEnv->fogBegin;
@@ -183,6 +204,7 @@ static void render() {
     glUniform3f(fogColorLoc,fog.x,fog.y,fog.z);glUniform2f(fogRangeLoc,authoredFog?gMapEnv->fogBegin:0,authoredFog?gMapEnv->fogEnd:1);
     tVector3 light=Vector(.4f,.8f,.5f),ambient=Vector(.35f,.35f,.35f),diffuse=Vector(.65f,.65f,.65f);
     if(activeScene>=100&&gEnvironment){ambient=gEnvironment->ambient;diffuse=gEnvironment->diffuse*.25f;light=gMapEnv&&!VectorZero(gMapEnv->lightDir)?gMapEnv->lightDir:gEnvironment->lightDir;}
+    if(activeScene==101&&PortableLightning()){ambient=diffuse=Vector(1,1,1);}
     if(sqr(light)<1e-8f)light=Vector(0,1,0);else light=!light;
     glUniform1i(environmentLightingLoc,lightingEnabled);
     glUniform3f(sunDirectionLoc,light.x,light.y,light.z);
@@ -256,6 +278,7 @@ static void render() {
     }
     // Ground receivers belong after solid coverage but before glass/particles.
     if(activeScene==101&&vehicle){groundEffects.render(view,projection,shadowsEnabled,particleTextures,textures,white);glUseProgram(program);}
+    if(activeScene==101&&vehicle){weatherLights.volumes(view,projection,eye);glUseProgram(program);}
     std::stable_sort(transparent.begin(),transparent.end(),redline::FartherFirst);
     // One streamed index buffer preserves global triangle order while combining
     // adjacent triangles from the same instance into a draw (no vertex copies).
@@ -276,7 +299,7 @@ static void render() {
     }
     renderStats[2]=unsigned(transparent.size());renderStats[4]=unsigned(prepared.size());
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);glActiveTexture(GL_TEXTURE0);
-    if(activeScene==101&&vehicle)renderParticles(view,projection,eye);
+    if(activeScene==101&&vehicle){weatherLights.sprites(view,projection,eye,particleTextures,textures);renderParticles(view,projection,eye);float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};weatherLights.overlays(identity,projection,particleTextures,textures);}
     if(activeScene==101&&vehicle){
         try{redline::ui::BeginFrame(width,height,emscripten_get_now()/1000);redline::ui::Render();originalUI.render(textures,white);}
         catch(const std::exception& e){drivePaused=gPaused=true;driveFault=true;runtimeError=e.what();}
@@ -316,6 +339,8 @@ EMSCRIPTEN_KEEPALIVE int rl_environment_sky_ref(int face){return face>=0&&face<6
 EMSCRIPTEN_KEEPALIVE int rl_environment_ref(){return gEnvironment?FileGetReference(const_cast<char*>(redline::menus::Environments()[selectedEnvironment].c_str())):-1;}
 EMSCRIPTEN_KEEPALIVE int rl_environment_surfaces(){return gEnvironment?gEnvironment->surfaceTypes:-1;}
 EMSCRIPTEN_KEEPALIVE int rl_visible_track_draw_count(){return int(std::count_if(draws.begin(),draws.end(),[](const Draw& d){return d.scene==100&&d.track==selectedTrack&&(!d.envFlags||(gEnvironment&&(d.envFlags&gEnvironment->envFlags)));}));}
+EMSCRIPTEN_KEEPALIVE const int* rl_weather_stats(){static int out[8];const auto& p=PortableParticles();out[0]=int(std::count_if(p.begin(),p.end(),[](const auto& p){return p.environmental;}));out[1]=int(PortableScreenParticles().size());out[2]=PortableLightning();out[3]=weatherLights.cones;out[4]=weatherLights.dots;out[5]=weatherLights.reflections;out[6]=weatherLights.screenDrops;out[7]=gFrameCount;return out;}
+EMSCRIPTEN_KEEPALIVE void rl_headlights_enable(int on){weatherLights.enabled=on!=0;}
 EMSCRIPTEN_KEEPALIVE int rl_environment_flags(){return gEnvironment?gEnvironment->envFlags:0;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_env_flags(int flags){if(!draws.empty())draws.back().envFlags=flags;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_race_only(int on){if(!draws.empty())draws.back().raceOnly=on!=0;}
@@ -379,7 +404,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_draw_count(int actor){
     if(actor<0||actor>1)return 0;
     return int(std::count_if(draws.begin(),draws.end(),[&](const Draw& d){return d.actor==actor;}));
 }
-EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16)});}
+EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16),bool(mask&32)});}
 EMSCRIPTEN_KEEPALIVE void rl_drive_pause(int paused){drivePaused=paused;gPaused=paused;driveClock.suspend();lastDriveTime=0;}
 EMSCRIPTEN_KEEPALIVE const char* rl_drive_fault(){return driveFault?runtimeError.c_str():"";}
 EMSCRIPTEN_KEEPALIVE const float* rl_drive_state(){

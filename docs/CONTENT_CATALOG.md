@@ -1,5 +1,7 @@
 # Complete stock catalog (milestone 16)
 
+**Update:** [milestone 17](WEATHER_LIGHTS.md) restores the precipitation, lightning and layered stencil headlights described as missing below. Remaining parity/audio limits are tracked there.
+
 The native package directory now drives content discovery instead of a fixed
 three-car/two-track whitelist. Stock `data.redplug` contains:
 

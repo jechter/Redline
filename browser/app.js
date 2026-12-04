@@ -144,7 +144,7 @@ $('focusProbe').onclick=()=>{try{updateProbe(true);}catch(error){fail(error);}};
 const driveKeys=new Set();
 function sendDriveInput(){
   const held=(...keys)=>keys.some(key=>driveKeys.has(key));
-  runtime._rl_drive_input((held('KeyW','ArrowUp')?1:0)|(held('KeyS','ArrowDown')?2:0)|(held('KeyA','ArrowLeft')?4:0)|(held('KeyD','ArrowRight')?8:0)|(held('Space')?16:0));
+  runtime._rl_drive_input((held('KeyW','ArrowUp')?1:0)|(held('KeyS','ArrowDown')?2:0)|(held('KeyA','ArrowLeft')?4:0)|(held('KeyD','ArrowRight')?8:0)|(held('Space')?16:0)|(held('KeyL')?32:0));
 }
 function clearDriveInput(){driveKeys.clear();if(runtime)runtime._rl_drive_input(0);document.querySelectorAll('[data-drive-key]').forEach(button=>button.setAttribute('aria-pressed','false'));}
 function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+14)):null;}
@@ -231,7 +231,7 @@ window.addEventListener('keydown',event=>{
   if(view==='menu'){event.preventDefault();if(!menuAudioAttempted){menuAudioAttempted=true;sound?.enable();}const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,event.key.length===1&&event.key.charCodeAt(0)<128?event.key.charCodeAt(0):0,1);return;}
   if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
   if(event.code==='Escape'||runtime._rl_ui_menu_mode()){event.preventDefault();clearDriveInput();if(uiKeyCodes[event.code]&&!event.repeat){uiKeysHeld.add(event.code);originalUIKey(event.code,true);}return;}
-  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
+  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyL'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
   if(!event.repeat&&event.code==='KeyM'){event.preventDefault();$('soundToggle').click();}
   if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
   if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
@@ -268,7 +268,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=catalog16-final',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=weather17',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -361,7 +361,7 @@ requestAnimationFrame(animate);
   const installedPaints=new Set();
   ensurePaint=async(index,color)=>{if(installedPaints.has(index+':'+color))return;const objects=packageBridge?packageBridge.prepareCar(index,color):scene.cars[index]?.variants[color];if(!objects)throw new Error('Unsupported car paint');await uploadObjects(objects);instances(objects,color===0?index:1000+index*256+color,-1,true);installedPaints.add(index+':'+color);};
   ensureTrack=async index=>{if(installedTracks.has(index))return;const objects=packageBridge?packageBridge.prepareTrack(index):scene.tracks[index].objects;await uploadObjects(objects);try{instances(objects,100,index);installedTracks.add(index);}catch(error){runtime._rl_remove_track_draws(index);throw error;}};
-  ensureEnvironment=async(index,env)=>{if(!packageBridge)return;const state=packageBridge.prepareEnvironment(index,env);await uploadObjects([],state.sky);for(const id of state.sky)runtime._rl_bind_sky_ref(scene.textures[id].ref,textureIds.get(id));scene.activeEnvironment=state;};
+  ensureEnvironment=async(index,env)=>{if(!packageBridge)return;const state=packageBridge.prepareEnvironment(index,env);await uploadObjects([],[...state.sky,...Object.values(state.effects)]);for(const [name,id] of Object.entries(state.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,p=>runtime._rl_bind_particle(p,textureIds.get(id)));}for(const id of state.sky)runtime._rl_bind_sky_ref(scene.textures[id].ref,textureIds.get(id));scene.activeEnvironment=state;};
   await uploadObjects([],[...Object.values(scene.effects),...Object.values(scene.ui)]);
   for(const [name,id] of Object.entries(scene.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_particle(ptr,textureIds.get(id)));}
   for(const [name,id] of Object.entries(scene.ui)){const t=scene.textures[id],bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_ui(ptr,textureIds.get(id),t.width,t.height));}

@@ -44,3 +44,6 @@ The generated v6 bundle remains an explicit diagnostic control and supplies a fe
 ### Expanded base-image fallbacks (milestone 16)
 
 Manifest v7 retains the diagnostic generated meshes but adds full-resolution decoded pixels for uncached base PICT/TIFF images needed by the full stock catalog. The current manifest has 123 generated meshes / 249 textures; output including the original archive is ~365.5 MiB. This is deployment size, not initial demand-loaded graphics size. Rebuild frontend and data together. Runtime supports all stock cars/maps via original definitions/models/cached mips, with deferred graphics preparation; only unchanged base images can use these fallbacks. The legacy banner conversion/placeholder limitation remains. See [the full catalog status](../../docs/CONTENT_CATALOG.md).
+
+
+Milestone 17 adds a checked single-image four-plane PICT DirectBitsRect/PackBits alpha path (`images.py`): stock snowflakes have white RGB and a real alpha mask, which ImageMagick discards. No synthesized mask/color key is used. Other PICT compositing/importer parity remains unverified. Run `python3 tests/test_images.py`; rebuild static assets to pick up corrected pixels (schema v7 unchanged).

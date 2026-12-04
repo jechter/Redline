@@ -1,4 +1,5 @@
 #include "vehicle_runtime.h"
+#include "weather_runtime.h"
 #include "road_runtime.h"
 #include "runtime_assets.h"
 #include "memory.h"
@@ -108,7 +109,7 @@ tGameEntity* createDriver(const char* name,int slot,bool ai){
 }
 void PortableValidateVehicleDefinition(const char* name){int ref=FileGetReference(const_cast<char*>(name));check(ref>=0,"Missing plug-in vehicle");validate(*static_cast<tCarDefinition*>(FileGetParsedDataPtr(ref,kParserTypeCarDesc,sizeof(tCarDefinition))));}
 void PortableStopVehicle(){
-    ParticlesClear();TracksClear();PortableClearSoundEvents();
+    ParticlesClear();TracksClear();PortableClearSoundEvents();PortableWeatherReset(0);
     state.reset();gConfig=nullptr;gFirstEntity=nullptr;gViewedEntity=nullptr;gCameraEntity=nullptr;gMapEnv=nullptr;
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
@@ -146,7 +147,7 @@ void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t 
     state=std::move(candidate);gViewedEntity=gCameraEntity=state->drivers[0];
     gFrameCount=0;gReplay=0;gDisqualified=0;gAccelSignDisplayIntensity=gAccelSignDisplayCorner=0;gQuickRoadCollision=gRoadRestrictedBorders=false;gGearUpPress=gGearDownPress=gLightPress=0;gAxisSteering=gAxisThrottleBrake=0;gSteerAxis=gThrottleAxis=0;
     gPaused=gRaceFinished=gGameEnd=gDisabledRestart=0;gCurrentLapStart=gBestLapStart=gLastLapTime=gBestLapTime=0;gLocalRecord=gWorldRecord=0;
-    PortableParticlesReset(seed);PortableResetRoadRecoveries();ResetTireState();finiteState();
+    PortableParticlesReset(seed);PortableWeatherReset(seed);PortableResetRoadRecoveries();ResetTireState();finiteState();
     }catch(...){PortableStopVehicle();throw;}
 }
 void PortableSetVehicleInput(VehicleInput input){if(state)state->input=input;}
@@ -157,7 +158,7 @@ int GetButtonInput(int id){
     if(!state)return 0;const auto& input=state->input;
     switch(id){case kInputGasButton:return input.throttle;case kInputBrakeButton:return input.brake;
     case kInputSteerLeftButton:return input.left;case kInputSteerRightButton:return input.right;
-    case kInputHandbrakeButton:return input.handbrake;default:return 0;}
+    case kInputHandbrakeButton:return input.handbrake;case kInputLightButton:return input.lights;default:return 0;}
 }
 float GetAxisInput(int){return 0;}
 void PortableVehicleTick(){
@@ -165,9 +166,9 @@ void PortableVehicleTick(){
     if(state->finished)return;
     // Same ordering as GameFrame; original dispatch includes solid scenery.
     MotionFrame();CollisionFrame();LapCheck();ControlEntities();PhysicsFrame();ParticlesProcess();
-    finiteState();++gFrameCount;
+    finiteState();++gFrameCount;PortableWeatherTick();
     state->finished=static_cast<tCarPhysics*>(state->drivers[0]->physics)->finishTime>0;
-    if(state->finished)state->input={};
+    if(state->finished){state->input={};PortableWeatherReset(0);}
 }
 
 tGameEntity* PortableMapEntity(int index){return state&&index>=0&&size_t(index)<state->mapEntities.size()?state->mapEntities[index]:nullptr;}

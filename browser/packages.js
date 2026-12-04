@@ -417,7 +417,8 @@
       if(Number(m.useAltEnv||0)&&Number(f.hasAltEnv||0)){actual=text(f.altEnv);[f]=this.def(actual);}
       let override={};for(let i=0;i<Number(m.numMapEnvs||0);i++)if(Number(records[i]?.['mapEnv.envFlags']||0)&Number(f.envFlags||0))override=records[i];
       const sky=['sky0','sky90','sky180','sky270','skytop','skybot'].map(k=>this.texture(text(override['mapEnv.'+k])||text(f[k])));
-      return {source:actual,name:text(f.name),flags:Number(f.envFlags||0),sky};
+      const effects={};for(const name of [text(f.particlesType),'raindrop-screen.pct','Particle.pct','lightreflection.pct'])if(name)effects[name]=this.texture(name);
+      return {source:actual,name:text(f.name),flags:Number(f.envFlags||0),sky,effects};
     }
     track(name) {
       const [f, records] = this.def(name);

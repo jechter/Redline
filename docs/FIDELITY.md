@@ -59,3 +59,8 @@ Default startup now mounts original redplug data and compatible user-selected pl
 ## Full catalog (milestone 16)
 
 The mounted directory, rather than a fixed three-car/two-track list, supplies the stock catalog. Original challenge/secret/hide flags still control original-menu visibility. All 19 car physics paths (including six-wheel and magic), 19 maps and selected weather/alternate environments are connected; graphics remain demand-loaded. Sky geometry/UVs come from the original sky source, and visual environment flags now match the original physics flags. Remaining precipitation/headlight/reflection/ambient-audio and challenge/progression gaps are explicit in [CONTENT_CATALOG.md](CONTENT_CATALOG.md), not replaced with redesigned effects.
+
+
+## Weather and lights (milestone 17)
+
+Original precipitation/screen-drop routines and authored rain/Snow definitions are now active. Lightning uses original probability/envelope/color semantics with isolated presentation randomness. Headlights use original layered stencil cone geometry/masks/blending, plus original dot lights and wet light sprites, not a redesigned receiver decal. A restricted PICT path preserves original planar alpha instead of drawing square snowflakes. [WEATHER_LIGHTS.md](WEATHER_LIGHTS.md) records remaining reference-clipping/calibration/audio/reflection limits and exact physics/RNG isolation tests.

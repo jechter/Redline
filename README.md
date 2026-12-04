@@ -8,11 +8,13 @@ Original Redline sources, with a work-in-progress browser port. **The current bu
 
 For a Docker Desktop installation on the same Mac as the browser, an optional [localhost-only preview helper](docs/LOCAL_PREVIEW.md) bypasses Tailscale for game traffic without recreating containers.
 
+Original rain/snow, lightning, layered stencil headlights and light sprites are now connected; see [weather/lights status and caveats](docs/WEATHER_LIGHTS.md).
+
 See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
 
 ## Packages and loading diagnostics
 
-The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images, broader modes and full weather-effect rendering remain unsupported; failures are explicit.
+The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images, broader modes and full renderer/audio parity remain unsupported; failures are explicit.
 
 The base archive is cached locally after its first successful read. **Base archive cache → Use local base file and reload** can bypass that first HTTP transfer using your original `data.redplug`. Mixed compressed/raw mip chains use whole-chain RGBA for WebGL completeness, preserving the original levels.
 
@@ -35,7 +37,7 @@ python3 -m http.server 8080 --directory build/web
 
 Open <http://localhost:8080>. Use the original **Quick Race** flow: select map/direction/laps → Simulation → car/paint → opponents → race. Arrows and Enter navigate; Esc goes back. Original challenge locks remain in place (the Mini is initially available); this port does not unlock cars or restore progression. Unsupported choices are visibly disabled: the package catalog now includes all 19 cars/tracks and four weather choices, with Simulation and at most one opponent. The original Quick Race menu shows six normal courses; hidden challenge definitions and locked/secret cars retain the original restrictions. The original options support units, HUD transparency, guide signs, sound volume and interface sounds, saved locally when storage is usable.
 
-**F2 / Browser tools** exposes diagnostics, including all 19 stock cars/maps, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, and **P** pauses. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
+**F2 / Browser tools** exposes diagnostics, including all 19 stock cars/maps, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, **L** toggles the original drive lights, and **P** pauses. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
 Car studio/track inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the track inspector, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. Track geometry/textures load on demand and share a page-local GPU cache. Original cached textures now retain their stored resolution and mip chains; S3TC uploads have a CPU RGBA fallback. A few uncached base images still use converted fallback pixels. The explicit `?packages=0` generated-preview control retains its older mip cap. The generated fallback bundle is ~112.9 MiB; deployment now additionally includes the ~204 MiB original package, with the other track and audio demand-loaded instead of downloading the full 214 MB package. Audio is fetched separately only after sound is enabled; generated audio adds about 9 MiB to the deployable bundle. Asset generation remains an offline build step. Changing tracks restarts a running race; failed downloads retain the prior track and can be retried.
 
 **Rendering:** opaque texels in alpha materials now write depth, while soft-alpha triangles are sorted globally back-to-front. This fixes inner wheel faces showing through the outer rim/sidewall without changing wheel transforms. Explicit alpha-test and force-opaque face flags are preserved.
@@ -77,6 +79,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 `./scripts/build_web.sh` runs stock integration tests after generating the bootstrap. `./scripts/test_runtime_wasm.sh` runs the same suites in Node and compares native/wasm traces. With the HTTP server running and Playwright installed:
 
 ```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_weather.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_content.cjs
 python3 tests/make_plugin_fixture.py
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_packages.cjs

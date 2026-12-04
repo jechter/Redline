@@ -24,9 +24,11 @@
 
 #ifdef REDLINE_PORTABLE
 #include "../platform/effects_runtime.h"
+#include "../platform/weather_runtime.h"
 #define nil nullptr
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 static bool portableEnabled=true;
 static int portableAllocated=0;
 static std::uint32_t visualRandom=1;
@@ -113,7 +115,6 @@ void ParticlesCreate(float quantity,tVector3 pos,tVector3 velo,tParticlesDef *de
 
 
 //adds an entry to the screen particle list
-#ifndef REDLINE_VEHICLE_LAB
 void ScreenParticleCreate(tVector3 pos,float gravity,float size,int texture,float maxLife,float life)
 {
 	//are there still any screen particles free?
@@ -140,7 +141,6 @@ void ScreenParticleCreate(tVector3 pos,float gravity,float size,int texture,floa
 	}
 }
 
-#endif
 void ParticlesInitDef(tParticlesDef *def)
 {
 	def->sprite=FileGetReference("null.raw");
@@ -298,6 +298,8 @@ void ParticlesDraw()
 
 
 
+#endif // fixed-function particle drawing
+
 #define kEnvironmentParticlesSpread 25
 #define kEnvironmentParticlesLife 1.5
 
@@ -309,7 +311,7 @@ void CreateEnvironmentalParticles()
 	if(gEnvironment->particlesEnable) 
 	{
 		//set up environment particles
-		tParticlesDef def;
+		tParticlesDef def{};
 		def.sprite=gEnvironment->particlesType;
 		def.maxSpread=kEnvironmentParticlesSpread;
 		def.maxVelo=gEnvironment->particlesVeloSpread;
@@ -384,7 +386,6 @@ void CreateEnvironmentalParticles()
 
 
 //runs through the particle list, moving all the particles as required.
-#endif
 void ProcessParticleList()
 {
 	tParticleListEntry *particleListEntry=gParticleList;
@@ -445,7 +446,6 @@ void ProcessParticleList()
 
 
 //runs through the screen particle list, moving all the particles as required.
-#ifndef REDLINE_VEHICLE_LAB
 void ProcessScreenParticleList()
 {
 	tScreenParticleListEntry *screenParticleListEntry=gScreenParticleList;
@@ -479,8 +479,24 @@ void ProcessScreenParticleList()
 }
 
 //process all particle movement
+#ifdef REDLINE_PORTABLE
+static tGameEntity effectsCamera{};
+static bool effectsCameraSet=false;
+void PortableEffectsCamera(tVector3 pos,tVector3 velo,const tMatrix3 dir){effectsCamera.pos=pos;effectsCamera.velo=velo;std::memcpy(effectsCamera.dir,dir,sizeof(tMatrix3));effectsCameraSet=true;}
+#endif
 void ParticlesProcess()
 {
+#ifdef REDLINE_PORTABLE
+    if(!portableEnabled)return;
+    struct RestoreCamera{tGameEntity* saved;~RestoreCamera(){gCameraEntity=saved;}} restore{gCameraEntity};
+    if(effectsCameraSet)gCameraEntity=&effectsCamera;
+    // Use a local road cache; cosmetic tunnel queries never mutate an actor.
+    if(gCameraEntity){int index=gCameraEntity->lastRoadIndex,surface=-1;
+        GetGroundOffset(gCameraEntity->pos,&index,nullptr,&surface);
+        bool tunnel=surface>=0&&surface<gSurfaceTypes->numTypes&&gSurfaceTypes->types[surface].soundEcho;
+        gCameraTunnel=std::clamp(float(gCameraTunnel+(tunnel?10:-10)*kFrameTime),0.f,1.f);
+    }
+#endif
 	CreateEnvironmentalParticles();
 	ProcessParticleList();
 	ProcessScreenParticleList();
@@ -500,10 +516,6 @@ void ParticlesClearScreen()
 	}
 }
 
-#else
-void ParticlesProcess(){ProcessParticleList();}
-void ParticlesClearScreen(){}
-#endif
 void ParticlesClear()
 {
 	ParticlesClearScreen();
@@ -525,7 +537,7 @@ void ParticlesClear()
 
 
 #ifdef REDLINE_PORTABLE
-void PortableParticlesReset(std::uint32_t seed){ParticlesClear();visualRandom=seed^0x9e3779b9u;if(!visualRandom)visualRandom=1;}
+void PortableParticlesReset(std::uint32_t seed){ParticlesClear();effectsCameraSet=false;gCameraTunnel=0;visualRandom=seed^0x9e3779b9u;if(!visualRandom)visualRandom=1;}
 void PortableParticlesEnable(bool enabled){portableEnabled=enabled;if(!enabled)ParticlesClear();}
 bool PortableParticlesEnabled(){return portableEnabled;}
 const std::vector<EffectParticle>& PortableParticles(){
@@ -533,8 +545,17 @@ const std::vector<EffectParticle>& PortableParticles(){
     for(auto* batch=gParticleList;batch;batch=static_cast<tParticleListEntry*>(batch->next))for(int i=0;i<batch->numParticles;i++){
         const auto& p=batch->particles[i];const auto& d=batch->def;if(p.life<=0)continue;
         float fraction=std::clamp(p.life/d.maxLife,0.f,1.f),size=d.grow?1-fraction:1;
-        out.push_back({p.pos,p.velo,d.xSize*size,d.ySize*size,d.r*d.brightness,d.g*d.brightness,d.b*d.brightness,d.a*fraction,d.sprite,bool(d.veloRotation)});
+        out.push_back({p.pos,p.velo,d.xSize*size,d.ySize*size,d.r*d.brightness,d.g*d.brightness,d.b*d.brightness,d.a*fraction*(d.notInTunnel?1-gCameraTunnel:1),d.sprite,bool(d.veloRotation),d.multi,bool(d.notInTunnel)});
     }
+    return out;
+}
+#endif
+
+#ifdef REDLINE_PORTABLE
+const std::vector<EffectScreenParticle>& PortableScreenParticles(){
+    static std::vector<EffectScreenParticle> out;out.clear();
+    for(auto* p=gScreenParticleList;p;p=static_cast<tScreenParticleListEntry*>(p->next))
+        out.push_back({p->x1,p->x2,p->y1,p->y2,p->life/std::max(p->maxLife,.0001f),p->texture});
     return out;
 }
 #endif
