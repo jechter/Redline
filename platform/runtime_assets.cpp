@@ -1,4 +1,5 @@
 #include "runtime_assets.h"
+#include "redplug.h"
 #include "road_runtime.h"
 #include "vehicle_runtime.h"
 #include "memory.h"
@@ -13,6 +14,8 @@
 #include "textures.h"
 #include "texturesimport.h"
 #include <algorithm>
+#include <chrono>
+#include <map>
 #include <cstdarg>
 #include <cstdio>
 #include <memory>
@@ -23,11 +26,11 @@
 extern int gFileTableExtendedSize;
 
 namespace {
-struct Asset {std::string name;size_t size;bool present;std::vector<uint8_t> bytes;};
+struct Asset {std::string name;size_t size;bool present;std::vector<uint8_t> bytes;std::shared_ptr<redline::Redplug> package;redline::PackageEntry entry;int origin=0;};
 std::vector<Asset> assets;
 std::vector<std::unique_ptr<redline::AllocationGroup>> parsed;
 std::vector<int> parsedTypes;
-unsigned ignoredStrings=0;
+unsigned ignoredStrings=0;double packageStats[4]{};
 void require(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 struct Reader {
     const uint8_t* p;size_t left;
@@ -59,9 +62,10 @@ void PortableUnmountAssets(){
     PortableResetRoadRuntime();
     parsed.clear();parsedTypes.clear();
     if(gFileTable){for(int i=0;i<gFileTableSize;i++)redline::freeBlock(gFileTable[i].data);std::free(gFileTable);}
-    gFileTable=nullptr;gFileTableSize=0;gFileTableExtendedSize=0;assets.clear();ignoredStrings=0;
+    gFileTable=nullptr;gFileTableSize=0;gFileTableExtendedSize=0;assets.clear();ignoredStrings=0;std::fill(std::begin(packageStats),std::end(packageStats),0);
 }
 void PortableMountAssets(const uint8_t* bytes,size_t size){
+    if(bytes&&size>=8&&!std::memcmp(bytes,"R3Dl1n3\0",8)){PortableMountRedplug(bytes,size);return;}
     require(bytes&&size>=8,"Missing runtime asset bundle");Reader r{bytes,size};
     require(std::memcmp(r.take(4),"RLR1",4)==0,"Wrong runtime asset bundle magic");
     uint32_t count=r.u32();require(count>0&&count<=kMaxFiles,"Invalid runtime asset count");
@@ -82,6 +86,26 @@ void PortableMountAssets(const uint8_t* bytes,size_t size){
     PortableUnmountAssets();assets=std::move(incoming);
     PortableInitializeIO();
 }
+unsigned PortableParsedCount(){return unsigned(std::count_if(parsed.begin(),parsed.end(),[](const auto& p){return bool(p);}));}
+const double* PortablePackageDecodeStats(){return packageStats;}
+int PortableAssetOrigin(int ref){return asset(ref).origin;}
+void PortableMountRedplug(const uint8_t* bytes,size_t size,bool append){
+    // Never renumber references beneath live parsed objects or simulation state.
+    if(append)for(int i=0;i<gFileTableSize;i++)require(!gFileTable[i].loaded&&!gFileTable[i].parsed,"Load plug-ins before accessing assets");
+    auto package=std::make_shared<redline::Redplug>(bytes,size);
+    auto incoming=append?assets:std::vector<Asset>{};int origin=0;for(const auto& a:incoming)origin=std::max(origin,a.origin);if(append)++origin;require(origin<=16,"At most 16 appended packages");
+    struct NameLess{bool operator()(const std::string& a,const std::string& b)const{return _stricmp(a.c_str(),b.c_str())<0;}};
+    std::map<std::string,size_t,NameLess> byName;for(size_t i=0;i<incoming.size();i++)byName.emplace(incoming[i].name,i);
+    for(const auto& e:package->entries){
+        auto existing=byName.find(e.name);
+        bool replaceable=true;auto dot=e.name.rfind('.');if(dot!=std::string::npos){const char* ext=e.name.c_str()+dot;replaceable=_stricmp(ext,".car")&&_stricmp(ext,".mapinfo");}
+        Asset a{e.name,e.size,true,{},package,e,origin};
+        if(existing==byName.end()){require(incoming.size()<kMaxFiles,"Too many mounted plug-in assets");byName.emplace(e.name,incoming.size());incoming.push_back(std::move(a));}
+        else if(package->replace&&replaceable)incoming[existing->second]=std::move(a);
+    }
+    std::sort(incoming.begin(),incoming.end(),[](const Asset& a,const Asset& b){return _stricmp(a.name.c_str(),b.name.c_str())<0;});
+    PortableUnmountAssets();assets=std::move(incoming);PortableInitializeIO();
+}
 void PortableInitializeIO(){
     require(!assets.empty(),"Mount an asset bundle before FileInitIO");
     // Reinitializing would invalidate every live numeric reference/cache.
@@ -97,9 +121,11 @@ void PortableInitializeIO(){
 int FileLoadData(tFileRef ref){
     auto& a=asset(ref);
     if(!a.present)throw std::runtime_error("Asset payload not resident: "+a.name);
+    size_t resident=0;for(int i=0;i<gFileTableSize;i++)if(gFileTable[i].data)resident+=redline::blockSize(gFileTable[i].data);require(resident<=256u*1024*1024&&a.size<=256u*1024*1024-resident,"Decoded raw asset cache exceeds 256 MiB");
     redline::AllocationScope raw(nullptr); // raw cache is independent of parsed lifetime
-    void* data=redline::allocate(a.bytes.size());
-    if(!a.bytes.empty())std::memcpy(data,a.bytes.data(),a.bytes.size());
+    void* data=redline::allocate(a.size);
+    if(a.package){try{const auto started=std::chrono::steady_clock::now();a.package->decode(a.entry,static_cast<uint8_t*>(data));++packageStats[0];packageStats[1]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();packageStats[2]+=a.size;packageStats[3]+=a.entry.packed;}catch(...){redline::freeBlock(data);throw;}}
+    else if(!a.bytes.empty())std::memcpy(data,a.bytes.data(),a.bytes.size());
     gFileTable[ref].data=data;gFileTable[ref].size=int(a.size);return true;
 }
 void FileStoreData(tFileRef){throw std::runtime_error("Runtime stock assets are read-only; user overlay not implemented");}
@@ -107,7 +133,7 @@ void FileAppendData(tFileRef,void*,int){FileStoreData(0);}
 void FileInitFileTable(tFileTableEntry*,int,int*,int){throw std::runtime_error("Runtime asset rescan unsupported");}
 void* FileGetPartialDataPtr(tFileRef ref,int offset,int size){
     auto& a=asset(ref);require(a.present&&offset>=0&&size>=0&&size_t(offset)<=a.size&&size_t(size)<=a.size-size_t(offset),"Invalid partial asset read");
-    redline::AllocationScope raw(nullptr);auto* copy=redline::allocate(size);if(size)std::memcpy(copy,a.bytes.data()+offset,size);return copy;
+    redline::AllocationScope raw(nullptr);auto* copy=redline::allocate(size);if(size)std::memcpy(copy,static_cast<uint8_t*>(FileGetDataPtr(ref))+offset,size);return copy;
 }
 void* PortableParsedData(int ref,int type,int size){
     asset(ref);require(size>0&&size_t(size)==expectedSize(type),"Incorrect parsed asset struct size");

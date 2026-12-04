@@ -17,7 +17,7 @@ class RedlineAudio {
   async buffer(name){
     if(this.failed.has(name)||!this.scene.audio[name])return null;
     if(!this.buffers.has(name))this.buffers.set(name,(async()=>{
-      try{const response=await fetch('assets/'+this.scene.audio[name].file);if(!response.ok)throw new Error('Missing audio');const bytes=await response.arrayBuffer();return await this.context.decodeAudioData(bytes);}
+      try{if(this.scene.audio[name].package)return this.scene.packageAudio(name,this.context);const response=await fetch('assets/'+this.scene.audio[name].file);if(!response.ok)throw new Error('Missing audio');const bytes=await response.arrayBuffer();return await this.context.decodeAudioData(bytes);}
       catch{this.failed.add(name);if(this.enabled)this.status='Sound on · some samples unavailable';return null;}
     })());
     return this.buffers.get(name);
@@ -41,10 +41,10 @@ class RedlineAudio {
     });
   }
   updateMenu(){
-    const r=this.runtime;for(let i=0;i<r._rl_sound_event_count();i++)if(this.enabled&&this.context?.state==='running')this.shot(r.UTF8ToString(r._rl_sound_event_name(i)),r._rl_sound_event_volume(i),0);r._rl_sound_events_clear();
+    const r=this.runtime;for(let i=0;i<r._rl_sound_event_count();i++)if(this.enabled&&this.context?.state==='running')this.shot((this.scene.nativeName||r.UTF8ToString)(r._rl_sound_event_name(i)),r._rl_sound_event_volume(i),0);r._rl_sound_events_clear();
   }
   update(active){
-    const r=this.runtime,events=[];for(let i=0;i<r._rl_sound_event_count();i++)events.push([r.UTF8ToString(r._rl_sound_event_name(i)),r._rl_sound_event_volume(i),r._rl_sound_event_actor(i)]);r._rl_sound_events_clear();
+    const r=this.runtime,events=[];for(let i=0;i<r._rl_sound_event_count();i++)events.push([(this.scene.nativeName||r.UTF8ToString)(r._rl_sound_event_name(i)),r._rl_sound_event_volume(i),r._rl_sound_event_actor(i)]);r._rl_sound_events_clear();
     if(!active||!this.enabled||this.context?.state!=='running'){if(this.loops.size||this.shots.size)this.stop();return;}
     for(let actor=0;actor<this.cars.length;actor++){
       const ptr=r._rl_audio_state(actor);if(!ptr)continue;const s=Array.from(r.HEAPF32.subarray(ptr/4,ptr/4+17)),car=this.scene.cars[this.cars[actor]];

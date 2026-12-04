@@ -2,6 +2,7 @@
 #include "gameinitexit.h"
 #include "interfaceutil.h"
 #include <string>
+#include <vector>
 namespace redline::menus {
 struct Request {int kind=0,id=0,car=0,color=0,opponent=-1,opponentColor=0,track=0,laps=3,reverse=0;};
 void Init();void Run();bool Active();bool InRace();bool Running();
@@ -12,6 +13,8 @@ const int* InputTrace();
 void RegisterMenu(void* allocation);void DisposeMenu(void* allocation);
 void ConfigureMenu(tInterfaceMenuDescribtion* menu);void ObserveMenu(tInterfaceMenuDescribtion* menu,int selection);
 const std::string& Title();int Selection();
+const std::vector<std::string>& Cars();const std::vector<std::string>& Maps();
+void Catalog(const std::vector<std::string>& cars,const std::vector<std::string>& maps);
 bool CarAllowed(int ref);bool MapAllowed(int ref);int OpponentLimit();
 void PreviewCar(int reference,float time,int color);
 float Preference(int index);void Preference(int index,float value);void ApplyRaceOptions();

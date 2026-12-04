@@ -107,6 +107,7 @@ tGameEntity* createDriver(const char* name,int slot,bool ai){
     return e;
 }
 }
+void PortableValidateVehicleDefinition(const char* name){int ref=FileGetReference(const_cast<char*>(name));check(ref>=0,"Missing plug-in vehicle");validate(*static_cast<tCarDefinition*>(FileGetParsedDataPtr(ref,kParserTypeCarDesc,sizeof(tCarDefinition))));}
 void PortableStopVehicle(){
     ParticlesClear();TracksClear();PortableClearSoundEvents();
     state.reset();gConfig=nullptr;gFirstEntity=nullptr;gViewedEntity=nullptr;gCameraEntity=nullptr;gMapEnv=nullptr;

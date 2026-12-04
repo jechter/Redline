@@ -961,7 +961,7 @@ void ChatDisplay()
 			if(offset)
 				TextPrintfToBufferFormatedColored(Vector(-0.4,1.0-pos*0.07),0.03,kTextAlignLeft,1,1,1,a,"\255#a\255%s",str);	
 			else
-				TextPrintfToBufferFormatedColored(Vector(-0.4,1.0-pos*0.07),0.03,kTextAlignLeft,1,1,1,a,str);	
+				TextPrintfToBufferFormatedColored(Vector(-0.4,1.0-pos*0.07),0.03,kTextAlignLeft,1,1,1,a,"%s",str);
 			pos++;		
 		}while(offset<strlen(gGameChatMessagesRecv[i].message));
 		
@@ -1097,7 +1097,7 @@ void ReplayDisplay(float opacity)
 			
 			if(playerRanks[i]==gGameInfo->playerID)
 			{
-				TextPrintfToBufferFormatedColored(Vector(0.73,0.33-0.05*i),0.025,kTextAlignRight,0,1,0,opacity,name);
+				TextPrintfToBufferFormatedColored(Vector(0.73,0.33-0.05*i),0.025,kTextAlignRight,0,1,0,opacity,"%s",name);
 				if(phys->lapCount<=gGameInfo->numLaps)
 					TextPrintfToBufferFormatedColored(Vector(0.8,0.33-0.05*i),0.025,kTextAlignRight,0,1,0,opacity,"%d",phys->lapCount);
 				else
@@ -1109,7 +1109,7 @@ void ReplayDisplay(float opacity)
 			}
 			else
 			{
-				TextPrintfToBufferFormatedColored(Vector(0.73,0.33-0.05*i),0.025,kTextAlignRight,1,1,1,opacity,name);
+				TextPrintfToBufferFormatedColored(Vector(0.73,0.33-0.05*i),0.025,kTextAlignRight,1,1,1,opacity,"%s",name);
 				if(phys->lapCount<=gGameInfo->numLaps)
 					TextPrintfToBufferFormatedColored(Vector(0.8,0.33-0.05*i),0.025,kTextAlignRight,1,1,1,opacity,"\255#a\255%d",phys->lapCount);
 				else
@@ -1198,7 +1198,7 @@ void GameShowInfo()
 		{
 			char netStr[7];
 			NetworkGetStatusString(netStr);
-			TextPrintfToBufferFormated(Vector(0.15,-0.95),0.025,kTextAlignLeft,netStr);
+			TextPrintfToBufferFormated(Vector(0.15,-0.95),0.025,kTextAlignLeft,"%s",netStr);
 			float rcv,snd;
 			NetworkGetBandwidth(&rcv,&snd);
 			TextPrintfToBufferFormated(Vector(-0.1,-0.95),0.025,kTextAlignLeft,"R%3.1f/S%3.1f",rcv,snd);			
@@ -1234,8 +1234,8 @@ void GameShowInfo()
 		TextPrintfToBufferFormatedColored(Vector(0,-0.5),0.25,kTextAlignMiddle,1,1,1,a,"\255stereo.pct\255");
 		if(giTunesPlaying==kITunesPlaying)
 		{
-			TextPrintfToBufferFormatedColored(Vector(0,-0.65),0.04,kTextAlignMiddle,1,1,1,a,giTunesArtist);
-			TextPrintfToBufferFormatedColored(Vector(0,-0.75),0.04,kTextAlignMiddle,1,1,1,a,giTunesSong);
+			TextPrintfToBufferFormatedColored(Vector(0,-0.65),0.04,kTextAlignMiddle,1,1,1,a,"%s",giTunesArtist);
+			TextPrintfToBufferFormatedColored(Vector(0,-0.75),0.04,kTextAlignMiddle,1,1,1,a,"%s",giTunesSong);
 		}
 		else if(giTunesPlaying==kITunesPaused)
 			TextPrintfToBufferFormatedColored(Vector(0,-0.65),0.04,kTextAlignMiddle,1,1,1,a,"Paused");		

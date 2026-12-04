@@ -10,6 +10,7 @@
 #include <vector>
 #include "vectors.h"
 #include "runtime_assets.h"
+#include "texture_decode.h"
 #include "road_runtime.h"
 #include "vehicle_runtime.h"
 #include "fixed_step.h"
@@ -32,6 +33,7 @@ struct Geometry { GLuint vao, vbo; int vertices; std::vector<tVector3> triangleC
 struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1,track=-1; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
+static double textureLoadStats[5]{}; // compressed levels, RGBA levels, CPU decode ms, GL submission ms, submitted bytes
 static std::vector<Draw> draws;
 static GLuint program, white;
 static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, phaseLoc, environmentLightingLoc, sunDirectionLoc, ambientLightLoc, sunLightLoc;
@@ -50,8 +52,8 @@ static redline::FixedStepClock driveClock;
 static bool driveRunning=false,drivePaused=false,driveFault=false;
 static int driveCars[2]={0,-1},drivePaint[2]={0,0},selectedTrack=0;
 static bool menusInitialized=false,menusScheduled=false,menusClosed=false;static std::string menuError;
-static int paintScene(int car,int color){return color==0?car:1000+car*16+color;}
-static const char* trackNames[]={"city2.mapinfo","highspeed.mapinfo"};
+static int paintScene(int car,int color){return color==0?car:1000+car*256+color;}
+static const auto& trackNames=redline::menus::Maps();
 static double lastDriveTime=0;
 static float driveResult[14]={},raceResult[21]={};
 static tVector3 soundEye{},soundRight{1,0,0};
@@ -109,8 +111,8 @@ static GroundEffectsRenderer groundEffects;
 static bool shadowsEnabled=true,lightingEnabled=true;
 static void renderMenuCar(){
     const auto& frame=redline::ui::DrawFrame();int car=frame.car;if(car<0)return;
-    const char* names[]={"500gt.car","mini.car","diablo.car"};
-    auto* def=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[car])),kParserTypeCarDesc,sizeof(tCarDefinition)));
+    const auto& names=redline::menus::Cars();
+    auto* def=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[car].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));
     tVector3 pos=Vector(-.5f,-1-def->wheels[0].pos.y+def->wheels[0].maxSuspension/2+def->wheels[0].radius,7);
     tMatrix3 rotation;MatrixIdentity(rotation);MatrixRotY(rotation,frame.carTime*float(PI)/4);
     float view[16],projection[16];lookAt(view,Vector(0,1.5,0),Vector(0,0,7));
@@ -284,25 +286,39 @@ EMSCRIPTEN_KEEPALIVE int rl_mount_runtime(const uint8_t* bytes,size_t size) {
         runtimeError.clear();return 1;
     } catch(const std::exception& e){runtimeError=e.what();return 0;}
 }
+EMSCRIPTEN_KEEPALIVE int rl_mount_redplug(const uint8_t* bytes,size_t size,int append){
+    try{if(menusInitialized||menusScheduled||redline::menus::Running()||driveRunning)throw std::runtime_error("Load packages before starting menus");PortableMountRedplug(bytes,size,append!=0);gFileErrorReporting=false;runtimeDefinitions=0;runtimeError.clear();return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}
+}
+EMSCRIPTEN_KEEPALIVE const char* rl_asset_name(int ref){return ref>=0&&ref<gFileTableSize?FileGetName(ref):"";}
+EMSCRIPTEN_KEEPALIVE int rl_asset_origin(int ref){return ref>=0&&ref<gFileTableSize?PortableAssetOrigin(ref):-1;}
+EMSCRIPTEN_KEEPALIVE const double* rl_package_decode_stats(){return PortablePackageDecodeStats();}
+EMSCRIPTEN_KEEPALIVE int rl_asset_size(int ref){try{return FileGetSize(ref);}catch(const std::exception& e){runtimeError=e.what();return -1;}}
+EMSCRIPTEN_KEEPALIVE const void* rl_asset_data(int ref){try{return FileGetDataPtr(ref);}catch(const std::exception& e){runtimeError=e.what();return nullptr;}}
+EMSCRIPTEN_KEEPALIVE int rl_package_catalog(const int* cars,int nc,const int* maps,int nm){try{
+    if(nc<1||nc>64||nm<1||nm>128)throw std::runtime_error("Package catalog limit exceeded");std::vector<std::string> c,m;
+    for(int i=0;i<nc;i++){if(cars[i]<0||cars[i]>=gFileTableSize)throw std::runtime_error("Invalid car reference");c.push_back(FileGetName(cars[i]));PortableValidateVehicleDefinition(c.back().c_str());}
+    for(int i=0;i<nm;i++){if(maps[i]<0||maps[i]>=gFileTableSize)throw std::runtime_error("Invalid map reference");m.push_back(FileGetName(maps[i]));}
+    redline::menus::Catalog(c,m);return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}}
+EMSCRIPTEN_KEEPALIVE void rl_gpu_finish(){glFinish();}
 EMSCRIPTEN_KEEPALIVE const char* rl_runtime_error(){return runtimeError.c_str();}
-EMSCRIPTEN_KEEPALIVE unsigned rl_definition_count(){return runtimeDefinitions;}
+EMSCRIPTEN_KEEPALIVE unsigned rl_definition_count(){return runtimeDefinitions?runtimeDefinitions:PortableParsedCount();}
 EMSCRIPTEN_KEEPALIVE int rl_asset_count(){return gFileTableSize;}
 EMSCRIPTEN_KEEPALIVE unsigned rl_definition_warnings(){return PortableDefinitionWarnings();}
 EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
-    static char names[][16]={"500gt.car","mini.car","diablo.car"};
-    if(car<0||car>2)return -1;
+    const auto& names=redline::menus::Cars();
+    if(car<0||car>=int(names.size()))return -1;
     try{
-        auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(names[car]),kParserTypeCarDesc,sizeof(tCarDefinition)));
+        auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[car].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,int demo,int reverse){
-    const char* names[]={"500gt.car","mini.car","diablo.car"};
-    if(car<0||car>2||opponent< -1||opponent>2||reverse<0||reverse>1){runtimeError="Invalid race selection";return 0;}
-    for(int actor=0;actor<(opponent<0?1:2);actor++){int index=actor?opponent:car;auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[index])),kParserTypeCarDesc,sizeof(tCarDefinition)));if(drivePaint[actor]<0||drivePaint[actor]>=std::max(c->numColors,1)){runtimeError="Invalid car paint";return 0;}}
+    const auto& names=redline::menus::Cars();
+    if(car<0||car>=int(names.size())||opponent< -1||opponent>=int(names.size())||reverse<0||reverse>1){runtimeError="Invalid race selection";return 0;}
+    for(int actor=0;actor<(opponent<0?1:2);actor++){int index=actor?opponent:car;auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[index].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));if(drivePaint[actor]<0||drivePaint[actor]>=std::max(c->numColors,1)){runtimeError="Invalid car paint";return 0;}}
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
     try{
-        PortableStartVehicle(names[car],trackNames[selectedTrack],12345,laps,opponent<0?nullptr:names[opponent],demo!=0,reverse!=0);
+        PortableStartVehicle(names[car].c_str(),trackNames[selectedTrack].c_str(),12345,laps,opponent<0?nullptr:names[opponent].c_str(),demo!=0,reverse!=0);
         redline::ui::Reset();originalUI.triangles=originalUI.missing=0;
         for(int i=0;i<PortablePlayerCount();i++){auto* p=static_cast<tCarPhysics*>(PortableRaceCar(i)->physics);p->color=drivePaint[i];}
         driveCars[0]=car;driveCars[1]=opponent;
@@ -320,15 +336,15 @@ EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
 }
 EMSCRIPTEN_KEEPALIVE int rl_select_track(int track){
-    if(track<0||track>=int(sizeof(trackNames)/sizeof(*trackNames))){runtimeError="Invalid track selection";return -1;}
+    if(track<0||track>=int(trackNames.size())){runtimeError="Invalid track selection";return -1;}
     try{
         // Open first: backend rolls back on failure, preserving a paused race.
-        PortableOpenRoadWorld(trackNames[track],"daylight.env");
+        PortableOpenRoadWorld(trackNames[track].c_str(),"daylight.env");
         rl_drive_stop();selectedTrack=track;runtimeError.clear();return PortableRoadSegmentCount();
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
-EMSCRIPTEN_KEEPALIVE int rl_track_count(){return int(sizeof(trackNames)/sizeof(*trackNames));}
-EMSCRIPTEN_KEEPALIVE const char* rl_track_source(int track){return track>=0&&track<rl_track_count()?trackNames[track]:"";}
+EMSCRIPTEN_KEEPALIVE int rl_track_count(){return int(trackNames.size());}
+EMSCRIPTEN_KEEPALIVE const char* rl_track_source(int track){return track>=0&&track<rl_track_count()?trackNames[track].c_str():"";}
 EMSCRIPTEN_KEEPALIVE int rl_track_draw_count(int track){
     if(track<0||track>=rl_track_count())return 0;
     return int(std::count_if(draws.begin(),draws.end(),[&](const Draw& d){return d.scene==100&&d.track==track&&d.actor<0;}));
@@ -420,7 +436,7 @@ EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}
 EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
-    try{PortableOpenRoadWorld(trackNames[selectedTrack],"daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
+    try{PortableOpenRoadWorld(trackNames[selectedTrack].c_str(),"daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
     catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE const float* rl_road_probe(float sample){
@@ -503,6 +519,18 @@ color=vec4(rgb,phase==2?c.a:1.0);})";
     rl_draw(mesh,0,int(pin.size()/10),-1,-1,16777216|2048|1,-2,transform);probeDraw=draws.size()-1;
     emscripten_set_main_loop(render,0,false);return 1;
 }
+EMSCRIPTEN_KEEPALIVE const double* rl_texture_load_stats(){return textureLoadStats;}
+EMSCRIPTEN_KEEPALIVE int rl_texture_asset(int ref,int forceRGBA){
+    GLuint id=0;try{
+        auto* p=static_cast<const uint8_t*>(FileGetDataPtr(ref));auto levels=redline::CachedTexture(p,size_t(FileGetSize(ref)));
+        bool compressed=!forceRGBA&&emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(),"WEBGL_compressed_texture_s3tc");
+        glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
+        for(const auto& l:levels){if(l.compressed&&compressed){const double started=emscripten_get_now();glCompressedTexImage2D(GL_TEXTURE_2D,l.level,l.internal,l.width,l.height,0,l.bytes,l.pixels);++textureLoadStats[0];textureLoadStats[3]+=emscripten_get_now()-started;textureLoadStats[4]+=l.bytes;}
+            else{const double decodeStarted=emscripten_get_now();auto rgba=redline::TextureRGBA(l);textureLoadStats[2]+=emscripten_get_now()-decodeStarted;const double started=emscripten_get_now();glTexImage2D(GL_TEXTURE_2D,l.level,GL_RGBA,l.width,l.height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());++textureLoadStats[1];textureLoadStats[3]+=emscripten_get_now()-started;textureLoadStats[4]+=rgba.size();}}
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,int(levels.size()-1));glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        if(glGetError()!=GL_NO_ERROR)throw std::runtime_error("Original texture mip upload failed");textures.push_back(id);runtimeError.clear();return int(textures.size()-1);
+    }catch(const std::exception& e){if(id)glDeleteTextures(1,&id);runtimeError=e.what();return -1;}
+}
 EMSCRIPTEN_KEEPALIVE int rl_texture(int w,int h,const uint8_t* pixels) {
     if(w<1||h<1||w>4096||h>4096)return -1;
     GLuint id;glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
@@ -524,7 +552,7 @@ EMSCRIPTEN_KEEPALIVE int rl_mesh(const float* vertices,int count) {
     meshes.push_back(std::move(g));return int(meshes.size()-1);
 }
 EMSCRIPTEN_KEEPALIVE int rl_draw(int mesh,int first,int count,int tex,int light,int flags,int scene,const float* transform) {
-    if(mesh<0||mesh>=int(meshes.size())||first<0||count<0||first%3||count%3||first>meshes[mesh].vertices-count||
+    if(draws.size()>=262144||mesh<0||mesh>=int(meshes.size())||first<0||count<0||first%3||count%3||first>meshes[mesh].vertices-count||
        tex < -1 || light < -1 || tex>=int(textures.size()) || light>=int(textures.size()))return 0;
     for(int i=0;i<9;i++)if(!std::isfinite(transform[i]))return 0;
     Draw d;d.mesh=mesh;d.first=first;d.count=count;d.texture=tex;d.light=light;d.flags=flags;d.scene=scene;

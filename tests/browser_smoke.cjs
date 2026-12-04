@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
     const page = await browser.newPage({viewport:{width:1280,height:900}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const base=process.env.REDLINE_URL||'http://127.0.0.1:8080';
-    await page.goto(base+'/?diagnostics=1');
+    await page.goto(base+'/?diagnostics=1&packages=0');
     await page.waitForFunction(()=>window.redlinePreview, null, {timeout:60000});
     assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_definition_count()),108);
     assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_asset_count()),1623);

@@ -1,8 +1,14 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
-// Read-only RLR1 bootstrap bundle. All names are indexed; only selected payloads
-// are resident. Missing/unshipped payloads fail explicitly on access.
+// Read-only original redplug packages (lazy decoding) or the historical RLR1
+// bootstrap (selected resident payloads; unshipped payloads fail explicitly).
+// Mount before parsing/starting menus. Append honours package replaceFlag, but
+// does not replace existing car/map definitions (original intended plug-in policy).
+void PortableMountRedplug(const uint8_t* bytes,size_t size,bool append=false);
+int PortableAssetOrigin(int reference);
+unsigned PortableParsedCount();
+const double* PortablePackageDecodeStats();
 void PortableMountAssets(const uint8_t* bytes,size_t size);
 void PortableUnmountAssets();
 void PortableInitializeIO();

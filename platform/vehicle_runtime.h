@@ -25,3 +25,6 @@ int PortableSolidCount();
 
 // Exact original lap-frame delta; zero unless eligible for a human local PB.
 int PortableRecordLapFrames(int completedLap);
+
+// Validate the same supported vehicle slice before a plug-in reaches the menu preview.
+void PortableValidateVehicleDefinition(const char* name);

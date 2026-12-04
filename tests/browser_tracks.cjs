@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const base=process.env.REDLINE_URL||'http://127.0.0.1:8080';
-async function loaded(page,url=base){const diagnostic=new URL(url);diagnostic.searchParams.set('diagnostics','1');await page.goto(diagnostic.href);await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});}
+async function loaded(page,url=base){const diagnostic=new URL(url);diagnostic.searchParams.set('diagnostics','1');diagnostic.searchParams.set('packages','0');await page.goto(diagnostic.href);await page.waitForFunction(()=>window.redlinePreview,null,{timeout:60000});}
 async function selected(page,index){await page.selectOption('#track',String(index));await page.waitForFunction(i=>redlinePreview.runtime._rl_selected_track()===i&&!document.querySelector('#track').disabled,index,{timeout:60000});}
 async function frame(page){return page.evaluate(()=>{const r=redlinePreview.runtime,p=r._rl_drive_state()/4;return p?r.HEAPF32[p+6]:-1;});}
 async function uniqueFile(page,index){return page.evaluate(index=>{

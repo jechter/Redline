@@ -32,9 +32,9 @@ std::deque<std::pair<int,char>> input;
 int inputTrace[7]{}; // queued, consumed, flushes, blurs, last queued/read key, pending
 std::set<std::pair<int,int>> loadedCars;std::set<void*> menuAllocations;
 std::string title;int selection=0;
-const char* cars[]={"500gt.car","mini.car","diablo.car"};
-const char* maps[]={"city2.mapinfo","highspeed.mapinfo"};
-int indexOf(int ref,const char*const* names,int count){for(int i=0;i<count;i++)if(ref==FileGetReference(const_cast<char*>(names[i])))return i;return -1;}
+std::vector<std::string> cars={"500gt.car","mini.car","diablo.car"};
+std::vector<std::string> maps={"city2.mapinfo","highspeed.mapinfo"};
+int indexOf(int ref,const std::vector<std::string>& names){for(size_t i=0;i<names.size();i++)if(ref==FileGetReference(const_cast<char*>(names[i].c_str())))return int(i);return -1;}
 void yield(){if(!yieldHook)throw std::runtime_error("Original menu scheduler not installed");yieldHook();}
 void unavailable(){throw std::runtime_error("Unsupported menu service reached");}
 void waitRequest(){acknowledged=false;success=false;request.id=++sequence;while(!acknowledged)yield();request.kind=0;if(!success)throw std::runtime_error("Menu asset/race request failed");}
@@ -47,8 +47,10 @@ void Acknowledge(int id,bool ok){if(id!=request.id||!request.kind)return;success
 void RaceEnded(){inRace=false;}
 const std::string& Title(){return title;}int Selection(){return selection;}
 void ObserveMenu(tInterfaceMenuDescribtion* menu,int selected){title=menu->title;selection=selected;}
-bool CarAllowed(int ref){return indexOf(ref,cars,3)>=0;}
-bool MapAllowed(int ref){return indexOf(ref,maps,2)>=0;}
+const std::vector<std::string>& Cars(){return cars;}const std::vector<std::string>& Maps(){return maps;}
+void Catalog(const std::vector<std::string>& c,const std::vector<std::string>& m){if(running||c.empty()||c.size()>64||m.empty()||m.size()>128)throw std::runtime_error("Invalid or live package catalog");cars=c;maps=m;loadedCars.clear();}
+bool CarAllowed(int ref){return indexOf(ref,cars)>=0;}
+bool MapAllowed(int ref){return indexOf(ref,maps)>=0;}
 int OpponentLimit(){return 1;}
 void RegisterMenu(void* allocation){menuAllocations.insert(allocation);}
 void DisposeMenu(void* allocation){menuAllocations.erase(allocation);}
@@ -81,7 +83,7 @@ void Init(){
 }
 void Run(){if(running)throw std::runtime_error("Original menu is already running");running=true;inRace=false;ui::MenuFrame(true);ui::BeginFrame(800,600,0);try{InterfaceMainLoop();}catch(...){for(void* p:menuAllocations)MemoryFreeBlock(p);menuAllocations.clear();gConfig=&config;gGameInfo=&gInterfaceGInfo;running=false;inRace=false;ui::MenuFrame(false);throw;}running=false;ui::MenuFrame(false);}
 void PreviewCar(int reference,float time,int color){
-    int car=indexOf(reference,cars,3);if(car<0)unavailable();
+    int car=indexOf(reference,cars);if(car<0)unavailable();
     if(!loadedCars.count({car,color})){request.kind=2;request.car=car;request.color=color;waitRequest();loadedCars.insert({car,color});auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(reference,kParserTypeCarDesc,sizeof(tCarDefinition)));c->colorLoaded[color]=true;}
     title="Select Car";ui::Preview(car,color,time);
 }
@@ -104,7 +106,7 @@ void SetupLighting(){} // GPU preview uses the current original environment.
 int HasChallengeRequirements(int requirements,int hasReq){for(int i=0;i<16;i++)if(((unsigned(requirements)>>(i*2))&3)>((unsigned(hasReq)>>(i*2))&3))return false;return true;}
 int RunGame(tGameInfo* info){
     using namespace redline::menus;
-    request.kind=1;request.car=indexOf(info->playerCars[0],cars,3);request.color=info->playerColors[0];request.track=indexOf(info->map,maps,2);request.laps=info->numLaps;request.reverse=info->reverse;request.opponent=info->numPlayers>1?indexOf(info->playerCars[1],cars,3):-1;request.opponentColor=info->numPlayers>1?info->playerColors[1]:0;
+    request.kind=1;request.car=indexOf(info->playerCars[0],cars);request.color=info->playerColors[0];request.track=indexOf(info->map,maps);request.laps=info->numLaps;request.reverse=info->reverse;request.opponent=info->numPlayers>1?indexOf(info->playerCars[1],cars):-1;request.opponentColor=info->numPlayers>1?info->playerColors[1]:0;
     if(request.car<0||request.track<0||info->numPlayers>2||info->arcade!=0)unavailable();
     waitRequest();inRace=true;redline::ui::MenuFrame(false);while(inRace)yield();
     gConfig=&config;gGameInfo=&gInterfaceGInfo;FlushKeys();redline::ui::MenuFrame(true);redline::ui::ClearDrawing();return 0;

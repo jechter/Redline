@@ -320,8 +320,8 @@ void InterfaceFadeInInterfaceFromImage(tFileRef image,float maxTime)
 void InterfaceDrawStrings(char *stringBuffer,char *secondaryStringBuffer,tFileRef background)
 {
 	InterfaceDrawBackground(background,-1,0,0,0,0,1);
-	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,stringBuffer);
-	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft,secondaryStringBuffer);
+	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,"%s",stringBuffer);
+	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft,"%s",secondaryStringBuffer);
 //	TextPrintfToBufferFormated(Vector(-1,0.97),0.03,kTextAlignLeft,gInterfaceMenuPath);
 	TextPrintBuffer(1,false);
 	TextClearBuffer();
@@ -331,8 +331,8 @@ void InterfaceDrawStrings(char *stringBuffer,char *secondaryStringBuffer,tFileRe
 void InterfaceDrawStatusBar(char *stringBuffer,char *secondaryStringBuffer,float status)
 {
 	InterfaceDrawBackground(-1,-1,0,0,0,0,1);
-	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,stringBuffer);
-	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft,secondaryStringBuffer);
+	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,"%s",stringBuffer);
+	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft,"%s",secondaryStringBuffer);
 //	TextPrintfToBufferFormated(Vector(-1,0.97),0.03,kTextAlignLeft,gInterfaceMenuPath);
 	TextPrintBuffer(1,false);
 	TextClearBuffer();
@@ -364,7 +364,7 @@ void InterfaceDrawStatusBar(char *stringBuffer,char *secondaryStringBuffer,float
 
 void MenuSubTitleCallback(char *text,int selection,void *menu)
 {
-	TextPrintfToBufferFormated(Vector(-0.85,0.6),0.05,kTextAlignLeft|kTextAutoWrap,text);	
+	TextPrintfToBufferFormated(Vector(-0.85,0.6),0.05,kTextAlignLeft|kTextAutoWrap,"%s",text);
 }
 
 
@@ -402,7 +402,7 @@ int InterfaceGetUserInputString(char *prompt,char *stringBuffer,int bufferSize,i
 		//InterfaceDrawBackground(-1,-1,0,0,0,0,1);
 		InterfaceRenderReplay(NULL,0,&menu);
 		
-		TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,prompt);
+		TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,"%s",prompt);
 		if(!hideType)
 			TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft,"%s%s",stringBuffer,(int)(TimeGetSeconds()*4.0)%2?"_":"");
 		else
@@ -449,8 +449,8 @@ int InterfaceGetUserInputString(char *prompt,char *stringBuffer,int bufferSize,i
 void InterfaceDisplayMessage(tFileRef background,char *stringBuffer,char *secondaryStringBuffer)
 {
 	while(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc));
-	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,stringBuffer);
-	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft|kTextAutoWrap,secondaryStringBuffer);
+	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,"%s",stringBuffer);
+	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft|kTextAutoWrap,"%s",secondaryStringBuffer);
 //	TextPrintfToBufferFormated(Vector(-1,0.97),0.03,kTextAlignLeft,gInterfaceMenuPath);
 	InterfaceTextBufferZoomAnimation(background,true);
 	InterfaceDrawBackground(background,-1,0,0,0,0,1);
@@ -698,7 +698,7 @@ void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float bac
 									,menu->items[i].g
 									,menu->items[i].b
 									,a
-									,str
+									,"%s",str
 									);
 			else
 				TextPrintfToBufferFormatedColored(Vector(menu->itemsXPos+textshift,line+menu->items[i].size*0.1*menu->items[i].sel)
@@ -708,7 +708,7 @@ void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float bac
 									,menu->items[i].g
 									,menu->items[i].b
 									,a
-									,str
+									,"%s",str
 									);
 			if(selection==i)
 				if(menu->items[i].flags&kInterfaceMenuItemFixedPos)
@@ -754,7 +754,7 @@ void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float bac
 		if(!(menu->items[i].flags&kInterfaceMenuItemFixedPos))
 			line-=menu->items[i].lineSpacing;
 	}
-	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,menu->title);
+	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,"%s",menu->title);
 
 	float a=2-(TimeGetSeconds()-giTunesLastStatusUpdate)*0.4;
 	if(a>0)
@@ -772,7 +772,7 @@ void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float bac
 		while(TextWidth(str,0.04*scale)>maxWidth)		
 			scale*=0.9;
 		//printf("%f,%f/%f\n",size,TextWidth(str,size),maxWidth);
-		TextPrintfToBufferFormatedColored(Vector(-0.1,0.95+0.05*scale),0.04*scale,kTextAlignLeft,1,1,1,a,str);
+		TextPrintfToBufferFormatedColored(Vector(-0.1,0.95+0.05*scale),0.04*scale,kTextAlignLeft,1,1,1,a,"%s",str);
 	}
 
 	glLoadIdentity();
@@ -800,11 +800,11 @@ void InterfaceMenuRender(tInterfaceMenuDescribtion *menu,int selection,float bac
 	if(selection!=-1)
 		TextPrintfToBufferFormatedColored(menu->descPos,0.03,kTextAlignLeft|kTextAutoWrap
 						,1,1,1,menu->items[selection].flags&kInterfaceMenuItemDisabled?0.45:1
-						,menu->items[selection].describtion);
+						,"%s",menu->items[selection].describtion);
 	
 	
 
-	TextPrintfToBufferFormatedColoredTilted(Vector(0+sin(menu->easterEggScrollPos*5)*0.1,-menu->easterEggScrollPos),0.05,kTextAlignMiddle,-cos(menu->easterEggScrollPos*5)*0.3,1,0.5,0,1,gEasterEggStrings[menu->easterEggString]);
+	TextPrintfToBufferFormatedColoredTilted(Vector(0+sin(menu->easterEggScrollPos*5)*0.1,-menu->easterEggScrollPos),0.05,kTextAlignMiddle,-cos(menu->easterEggScrollPos*5)*0.3,1,0.5,0,1,"%s",gEasterEggStrings[menu->easterEggString]);
 
 	TextPrintBuffer(backgroundAlpha,false);
 	TextClearBuffer();
@@ -1134,9 +1134,9 @@ int TextPrintFile(tFileRef fileId,float yStart)
 		if(y<=1+3*kScrollTextSize&&y>=-1-3*kScrollTextSize)
 		{
 			if(line[0]=='\255'&&line[1]!='#')
-				TextPrintfToBufferFormatedColored(Vector(0,y),kScrollTextSize*5,kTextAlignMiddle,1,1,1,a,line);
+				TextPrintfToBufferFormatedColored(Vector(0,y),kScrollTextSize*5,kTextAlignMiddle,1,1,1,a,"%s",line);
 			else
-				TextPrintfToBufferFormatedColored(Vector(0,y),kScrollTextSize,kTextAlignMiddle,1,1,1,a,line);
+				TextPrintfToBufferFormatedColored(Vector(0,y),kScrollTextSize,kTextAlignMiddle,1,1,1,a,"%s",line);
 			linedrawn=true;
 		}
 		y-=kScrollTextSize*3;

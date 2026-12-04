@@ -49,3 +49,8 @@ Milestone 14 also compiles original main/options/map/car/opponent menus. Their b
 The original in-game UI and supported main/selection/options menus are now running.
 Replay backgrounds, unsupported options/modes and original progression remain unported. Source-code reuse is not proof of pixel-identical original-Mac
 rendering: visual/reference comparison and adapter limitations still need review.
+
+
+## Original package path (milestone 15)
+
+Default startup now mounts original redplug data and compatible user-selected plug-ins through a checked native directory/lazy decoder. Original cached mip chains and DXT uploads are preserved, with a CPU RGBA fallback per stored level. Generated meshes/RGBA are no longer the sole content path; unchanged uncached base images still have a converted fallback. The runtime renderer metadata bridge is not a replacement for authoritative original gameplay parsers. See [REDPLUG.md](REDPLUG.md) for supported formats, resource limits, save isolation and actual loading measurements. Broader renderer/audio/reference fidelity remains unfinished.
