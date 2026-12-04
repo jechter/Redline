@@ -1,7 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
-const loadProfile=new RedlineLoadProfile();window.redlineLoading=loadProfile;let packageBridge=null;
+const loadProfile=new RedlineLoadProfile();window.redlineLoading=loadProfile;let packageBridge=null,basePackageSHA='';
+$('useLocalBase').onclick=async()=>{try{if(!basePackageSHA)throw new Error('Wait for the asset manifest to load first');$('baseCacheStatus').textContent='Reading and verifying local base package…';await RedlinePackages.importBase($('basePackageFile').files[0],basePackageSHA,loadProfile);const next=new URL(location.href);next.searchParams.set('packages','1');location.href=next.href;}catch(e){$('baseCacheStatus').textContent=e.message;}};
+$('clearBaseCache').onclick=async()=>{try{await RedlinePackages.clearBase(basePackageSHA);$('baseCacheStatus').textContent='Base cache cleared. Next reload will fetch the archive again.';}catch(e){$('baseCacheStatus').textContent=e.message;}};
 $('downloadLoadProfile').onclick=()=>loadProfile.download();
 $('clearPlugins').onclick=async()=>{try{await RedlinePackages.save([]);location.reload();}catch(e){$('pluginStatus').textContent=e.message;}};
 $('applyPlugins').onclick=async()=>{try{const files=Array.from($('pluginFiles').files);if(!files.length)throw new Error('Select one or more .redplug files first');await RedlinePackages.save(files);location.href=location.pathname+'?packages=1';}catch(e){$('pluginStatus').textContent=e.message;}};
@@ -25,7 +27,13 @@ canvas.addEventListener('webglcontextlost', event => {event.preventDefault(); fa
 async function fetchFile(url,signal) {
   const started=performance.now();const response = await fetch(url,{signal});const headers=performance.now();
   if (!response.ok) throw new Error(`Missing asset: ${url} (${response.status})`);
-  const data = await response.arrayBuffer();loadProfile.add('HTTP fetch/body (overlapping)',performance.now()-started,data.byteLength);if(loadProfile.files.length<4096)loadProfile.files.push({url,bytes:data.byteLength,headersMs:headers-started,bodyMs:performance.now()-headers});
+  let data;
+  if(url.endsWith('/data.redplug')&&response.body){
+    const [body,monitor]=response.body.tee(),reader=monitor.getReader();const expected=Number(response.headers.get('Content-Length'))||0;let received=0,lastPaint=0;
+    const watch=async()=>{try{while(true){const {done,value}=await reader.read();if(done)break;received+=value.byteLength;const now=performance.now();if(now-lastPaint>200){lastPaint=now;$('status').textContent=`Reading original package over HTTP: ${(received/1048576).toFixed(1)}${expected?' / '+(expected/1048576).toFixed(1):''} MiB`;if(expected)$('progress').value=Math.min(100,100*received/expected);}}}finally{reader.releaseLock();}};
+    [data]=await Promise.all([new Response(body).arrayBuffer(),watch()]);
+  }else data=await response.arrayBuffer();
+  loadProfile.add('HTTP fetch/body (overlapping)',performance.now()-started,data.byteLength);if(loadProfile.files.length<4096)loadProfile.files.push({url,bytes:data.byteLength,headersMs:headers-started,bodyMs:performance.now()-headers});
   if(signal?.aborted)throw new DOMException('Track load canceled','AbortError');
   bytes += data.byteLength; loaded++;
   $('progress').value = Math.round(100*loaded/total);
@@ -259,14 +267,14 @@ requestAnimationFrame(animate);
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
   resize();if(!loadProfile.sync('WebGL/shader initialization',()=>runtime._rl_init()))throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json');if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
-  scene=await response.json();if(scene.version!==6)throw new Error('Unsupported asset bundle version');
+  scene=await response.json();basePackageSHA=scene.source_sha256;if(scene.version!==6)throw new Error('Unsupported asset bundle version');
   const params=new URLSearchParams(location.search);
   const plugins=await loadProfile.async('IndexedDB plug-in reads',()=>RedlinePackages.stored());
   const packageMode=params.get('packages')!=='0'||plugins.length>0;
   if(packageMode){
     loadProfile.mode='original redplug';$('pluginStatus').textContent=plugins.length?plugins.map(f=>f.name).join(' → '):'Original base package · no plug-ins';
     const mount=(data,append)=>{if(!loadProfile.sync('package directory validation/mount',()=>withBytes(data,p=>runtime._rl_mount_redplug(p,data.byteLength,append))))throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));};
-    mount(await fetchFile('assets/data.redplug'),0);
+    mount(await RedlinePackages.loadBase(basePackageSHA,()=>fetchFile('assets/data.redplug'),loadProfile),0);$('baseCacheStatus').textContent=`Base archive: ${loadProfile.archive.source} · ${loadProfile.archive.cache}`;
     const hashes=[];for(const file of plugins){const data=await loadProfile.async('plug-in File/Blob read',()=>file.arrayBuffer(),file.size);mount(data,1);hashes.push(await loadProfile.async('plug-in SHA-256',async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')));}
     packageBridge=new RedlinePackages.PackageScene(runtime,scene,loadProfile);scene=loadProfile.sync('package scene preparation',()=>packageBridge.build());
     if(hashes.length){const bytes=new TextEncoder().encode(scene.source_sha256+'\n'+hashes.join('\n'));scene.source_sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -301,7 +309,7 @@ requestAnimationFrame(animate);
     const keys=[...new Set(objects.map(o=>o.mesh))].filter(key=>!meshIds.has(key));
     const neededTextures=new Set(extraTextures.filter(id=>!textureIds.has(id)));
     for(const key of keys)for(const group of scene.meshes[key].groups)for(const id of [group.texture,group.light])if(id>=0&&!textureIds.has(id))neededTextures.add(id);
-    const ids=[...neededTextures];total=loaded+ids.length+keys.length;
+    const ids=[...neededTextures];total=loaded+ids.filter(id=>!scene.textures[id].cached&&!scene.textures[id].raw).length+keys.filter(key=>!scene.meshes[key].data).length;
     const controller=new AbortController();
     try{
       const textures=await parallel(ids,id=>{const t=scene.textures[id];if(t.cached||t.raw)return Promise.resolve(null);return fetchFile('assets/'+t.file,controller.signal);});

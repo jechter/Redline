@@ -20,6 +20,9 @@ std::vector<TextureLevel> CachedTexture(const uint8_t* p,size_t size){
         total+=size_t(w)*height*4;need(total<=96*1024*1024);out.push_back({level,internal,w,height,format,type,h+36,bytes,packed!=0});
     }return out;
 }
+bool UniformCompressedTexture(const std::vector<TextureLevel>& levels){
+    return !levels.empty()&&levels.front().compressed&&std::all_of(levels.begin(),levels.end(),[&](const TextureLevel& l){return l.compressed&&l.internal==levels.front().internal;});
+}
 std::vector<uint8_t> TextureRGBA(const TextureLevel& l){
     need(l.width&&l.height&&l.width<=4096&&l.height<=4096);std::vector<uint8_t> out(size_t(l.width)*l.height*4);
     if(!l.compressed){unsigned channels=l.format==0x1907?3:l.format==0x1908?4:1;need(l.bytes==size_t(l.width)*l.height*channels);for(size_t i=0;i<size_t(l.width)*l.height;i++){auto* d=out.data()+4*i;auto* s=l.pixels+channels*i;if(channels==1)d[0]=d[1]=d[2]=s[0];else std::memcpy(d,s,3);d[3]=channels==4?s[3]:255;}return out;}

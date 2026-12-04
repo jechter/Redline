@@ -10,6 +10,8 @@ Original Redline sources, with a work-in-progress browser port. **The current bu
 
 The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new four-wheel cars/loop tracks join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images and broader modes remain unsupported; failures are explicit.
 
+The base archive is cached locally after its first successful read. **Base archive cache → Use local base file and reload** can bypass that first HTTP transfer using your original `data.redplug`. Mixed compressed/raw mip chains use whole-chain RGBA for WebGL completeness, preserving the original levels.
+
 **Browser tools → Loading profile → Download timing report** separates file reads, archive decoding, CPU preparation and upload submission. `?profileGPU=1` adds synchronized GPU measurements (slower). See [package compatibility, import instructions and profiling caveats](docs/REDPLUG.md).
 
 ## Build the browser preview
@@ -73,6 +75,8 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 ```sh
 python3 tests/make_plugin_fixture.py
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_packages.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_texture_mips.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_archive_cache.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menus.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menu_failures.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_smoke.cjs

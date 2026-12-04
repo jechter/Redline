@@ -117,6 +117,44 @@
     }
     await database(s => s.put(files, 'plugins'));
   }
+  function baseKey(sha) {
+    need(/^[a-f0-9]{64}$/.test(sha), 'Invalid base package identity');
+    return 'base:' + sha;
+  }
+  async function loadBase(sha, fetchBytes, profile) {
+    const key = baseKey(sha);
+    let cached, mayWrite = true;
+    try {
+      cached = await profile.async('IndexedDB base archive lookup', () => database(s => s.get(key)));
+      if (cached && cached.version === 1 && cached.sha === sha && cached.blob instanceof Blob && cached.blob.size >= 24 && cached.blob.size <= 512 * 1048576) {
+        profile.archive = {source: 'IndexedDB', bytes: cached.blob.size, cache: 'hit'};
+        return await profile.async('base archive Blob read', () => cached.blob.arrayBuffer(), cached.blob.size);
+      }
+      if (cached) {mayWrite = false; profile.archive = {source: 'HTTP', cache: 'unknown/invalid cache left intact'};}
+    } catch (e) {
+      mayWrite = false; profile.archive = {source: 'HTTP', cache: 'unavailable: ' + e.message};
+    }
+    profile.archive ||= {source: 'HTTP', cache: 'miss'};
+    const data = await fetchBytes();
+    profile.archive.bytes = data.byteLength;
+    if (mayWrite) {
+      try {
+        await profile.async('IndexedDB base archive write', () => database(s => s.put({version: 1, sha, blob: new Blob([data])}, key)), data.byteLength);
+        profile.archive.cache = 'stored';
+      } catch (e) {profile.archive.cache = 'write unavailable: ' + e.message;}
+    }
+    return data;
+  }
+  async function importBase(file, sha, profile) {
+    const key = baseKey(sha);
+    need(file && file.size >= 24 && file.size <= 512 * 1048576, 'Select the original data.redplug file (limit 512 MiB)');
+    need(globalThis.crypto?.subtle, 'Base verification requires HTTPS or localhost');
+    const data = await profile.async('local base File read', () => file.arrayBuffer(), file.size);
+    const digest = await profile.async('local base SHA-256 verification', async () => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), b => b.toString(16).padStart(2, '0')).join(''));
+    need(digest === sha, 'This is not the expected base data.redplug. Use the plug-in selector for third-party packages.');
+    await profile.async('IndexedDB local base archive write', () => database(s => s.put({version: 1, sha, blob: file}, key)), file.size);
+  }
+  async function clearBase(sha) { await database(s => s.delete(baseKey(sha))); }
   class PackageScene {
     constructor(runtime, base, profile) {
       this.r = runtime;
@@ -499,6 +537,9 @@
   }
   root.RedlinePackages = {
     PackageScene,
+    loadBase,
+    importBase,
+    clearBase,
     stored,
     save,
     definition,

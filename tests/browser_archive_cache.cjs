@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');const{chromium}=require('playwright');
+(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
+ const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));const base=process.env.REDLINE_URL||'http://127.0.0.1:8080',url=base+'/?diagnostics=1';let archiveRequests=0;
+ page.on('request',r=>{if(r.url().endsWith('/assets/data.redplug'))archiveRequests++;});
+ const ready=async()=>{await page.waitForFunction(()=>window.redlineLoading?.wall||document.querySelector('#error').textContent,null,{timeout:120000});assert.equal(await page.locator('#error').textContent(),'');};
+ await page.goto(url);await ready();assert.equal(archiveRequests,1);assert.equal(await page.evaluate(()=>redlineLoading.report().archive.source),'HTTP');assert.equal(await page.evaluate(()=>redlineLoading.report().archive.cache),'stored');
+ await page.route('**/assets/data.redplug',r=>r.abort());await page.reload();await ready();assert.equal(archiveRequests,1);assert.equal(await page.evaluate(()=>redlineLoading.report().archive.source),'IndexedDB');
+ await page.setInputFiles('#basePackageFile','build/proof/fixture.redplug');await page.click('#useLocalBase');await page.waitForFunction(()=>document.querySelector('#baseCacheStatus').textContent.includes('not the expected'));assert.equal(archiveRequests,1);
+ await page.click('#clearBaseCache');await page.waitForFunction(()=>document.querySelector('#baseCacheStatus').textContent.includes('cleared'));await page.reload();await page.waitForFunction(()=>document.querySelector('#error').textContent);assert.equal(archiveRequests,2);
+ // Recovery when the network path is unavailable: read the actual local file.
+ await page.setInputFiles('#basePackageFile','data.redplug');await Promise.all([page.waitForNavigation(),page.click('#useLocalBase')]);await ready();assert.equal(archiveRequests,2);assert.equal(await page.evaluate(()=>redlineLoading.report().archive.source),'IndexedDB');assert.deepEqual(errors,[]);
+ const context=await browser.newContext();await context.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('Denied','SecurityError')}}));const denied=await context.newPage();await denied.goto(url);await denied.waitForFunction(()=>window.redlineLoading?.wall||document.querySelector('#error').textContent,null,{timeout:120000});assert.equal(await denied.locator('#error').textContent(),'');assert.match(await denied.evaluate(()=>redlineLoading.report().archive.cache),/unavailable/);
+ console.log('PASS: one cold HTTP archive read, IndexedDB reuse with network blocked, invalid local base rejected, clear/recovery via SHA-verified local File, and denied IndexedDB remains playable.');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

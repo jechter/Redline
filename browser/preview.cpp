@@ -523,7 +523,7 @@ EMSCRIPTEN_KEEPALIVE const double* rl_texture_load_stats(){return textureLoadSta
 EMSCRIPTEN_KEEPALIVE int rl_texture_asset(int ref,int forceRGBA){
     GLuint id=0;try{
         auto* p=static_cast<const uint8_t*>(FileGetDataPtr(ref));auto levels=redline::CachedTexture(p,size_t(FileGetSize(ref)));
-        bool compressed=!forceRGBA&&emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(),"WEBGL_compressed_texture_s3tc");
+        bool compressed=!forceRGBA&&redline::UniformCompressedTexture(levels)&&emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(),"WEBGL_compressed_texture_s3tc");
         glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
         for(const auto& l:levels){if(l.compressed&&compressed){const double started=emscripten_get_now();glCompressedTexImage2D(GL_TEXTURE_2D,l.level,l.internal,l.width,l.height,0,l.bytes,l.pixels);++textureLoadStats[0];textureLoadStats[3]+=emscripten_get_now()-started;textureLoadStats[4]+=l.bytes;}
             else{const double decodeStarted=emscripten_get_now();auto rgba=redline::TextureRGBA(l);textureLoadStats[2]+=emscripten_get_now()-decodeStarted;const double started=emscripten_get_now();glTexImage2D(GL_TEXTURE_2D,l.level,GL_RGBA,l.width,l.height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());++textureLoadStats[1];textureLoadStats[3]+=emscripten_get_now()-started;textureLoadStats[4]+=rgba.size();}}

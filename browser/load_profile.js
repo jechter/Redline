@@ -62,6 +62,7 @@
       return {
         version: 1,
         mode: this.mode,
+        archive: this.archive,
         userAgent: navigator.userAgent,
         wallMs: this.wall || performance.now() - this.start,
         navigationToReadyMs: this.navigationReadyMs || performance.now(),
@@ -90,7 +91,7 @@
     }
     render() {
       const el = document.getElementById('loadProfile');
-      if (el) el.textContent = `${this.mode} · ready in ${(this.wall / 1000).toFixed(2)} s${this.gpuSync ? ' · GPU synchronization enabled' : ''}\n` + (this.nativeDecode ? `Archive decompression: ${this.nativeDecode().decompressionMs.toFixed(1)} ms (${this.nativeDecode().entries} entries)\n` : '') + [...this.rows.values()].map(r => `${r.stage}: ${r.ms.toFixed(1)} ms (${r.calls} calls, ${(r.bytes / 1048576).toFixed(2)} MiB)`).join('\n');
+      if (el) el.textContent = `${this.mode} · ready in ${(this.wall / 1000).toFixed(2)} s${this.gpuSync ? ' · GPU synchronization enabled' : ''}\n` + (this.archive ? `Base archive: ${this.archive.source} · ${this.archive.cache}\n` : '') + (this.nativeDecode ? `Archive decompression: ${this.nativeDecode().decompressionMs.toFixed(1)} ms (${this.nativeDecode().entries} entries)\n` : '') + [...this.rows.values()].map(r => `${r.stage}: ${r.ms.toFixed(1)} ms (${r.calls} calls, ${(r.bytes / 1048576).toFixed(2)} MiB)`).join('\n');
     }
     download() {
       const url = URL.createObjectURL(new Blob([JSON.stringify(this.report(), null, 2)], {
