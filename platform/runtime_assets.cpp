@@ -54,7 +54,7 @@ size_t expectedSize(int type){
     default:throw std::runtime_error("Unsupported legacy parser type");
     }
 }
-Asset& asset(int ref){require(ref>=0&&ref<gFileTableSize,"Invalid asset reference");return assets.at(size_t(ref));}
+Asset& asset(int ref){require(ref>=0&&ref<gFileTableSize,("Invalid asset reference "+std::to_string(ref)).c_str());return assets.at(size_t(ref));}
 }
 
 void PortableUnmountAssets(){
@@ -136,6 +136,7 @@ void* FileGetPartialDataPtr(tFileRef ref,int offset,int size){
     redline::AllocationScope raw(nullptr);auto* copy=redline::allocate(size);if(size)std::memcpy(copy,static_cast<uint8_t*>(FileGetDataPtr(ref))+offset,size);return copy;
 }
 void* PortableParsedData(int ref,int type,int size){
+    if(ref<0||ref>=gFileTableSize)throw std::runtime_error("Invalid parsed asset ref "+std::to_string(ref)+" type "+std::to_string(type));
     asset(ref);require(size>0&&size_t(size)==expectedSize(type),"Incorrect parsed asset struct size");
     if(gFileTable[ref].parsed){require(parsedTypes[ref]==type,"Asset already cached with a different parser type");return gFileTable[ref].parsedData;}
     auto group=std::make_unique<redline::AllocationGroup>();redline::AllocationScope scope(group.get());

@@ -83,7 +83,7 @@ void GetAvailableEnvironments(int *availableEnvironments,int *environmentCount,i
 					if(i==FileGetReference("sunset.env"))ok=true;
 					if((!timeTrial||ok)
 #ifdef REDLINE_PORTABLE_UI
-                        &&i==FileGetReference("daylight.env")
+                        &&redline::menus::EnvironmentAllowed(i)
 #endif
                     )
 						availableEnvironments[(*environmentCount)++]=i;

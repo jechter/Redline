@@ -30,13 +30,13 @@
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; std::vector<tVector3> triangleCenters; };
-struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1,track=-1; tMatrix4 model; tMatrix3 normal; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1,track=-1,envFlags=0;bool raceOnly=false; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static double textureLoadStats[5]{}; // compressed levels, RGBA levels, CPU decode ms, GL submission ms, submitted bytes
 static std::vector<Draw> draws;
 static GLuint program, white;
-static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, phaseLoc, environmentLightingLoc, sunDirectionLoc, ambientLightLoc, sunLightLoc;
+static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, fogColorLoc, fogRangeLoc, authoredFogLoc, phaseLoc, environmentLightingLoc, sunDirectionLoc, ambientLightLoc, sunLightLoc;
 static GLuint transparentIndices=0;
 // Opaque draws, solid-alpha draws, alpha triangles, blend batches, visible instances.
 static unsigned renderStats[5]={};
@@ -54,6 +54,7 @@ static int driveCars[2]={0,-1},drivePaint[2]={0,0},selectedTrack=0;
 static bool menusInitialized=false,menusScheduled=false,menusClosed=false;static std::string menuError;
 static int paintScene(int car,int color){return color==0?car:1000+car*256+color;}
 static const auto& trackNames=redline::menus::Maps();
+static int selectedEnvironment=0;
 static double lastDriveTime=0;
 static float driveResult[14]={},raceResult[21]={};
 static tVector3 soundEye{},soundRight{1,0,0};
@@ -64,6 +65,8 @@ static GLuint shader(GLenum type,const char* src) {
     if (!ok) { char log[4096];glGetShaderInfoLog(s,sizeof(log),nullptr,log);std::printf("Shader: %s\n",log);glDeleteShader(s);return 0; }
     return s;
 }
+#include "sky_renderer.h"
+static SkyRenderer skyRenderer;
 static void perspective(float* m,float aspect) {
     std::fill(m,m+16,0.f);float f=1/std::tan(0.7f/2),n=0.05f,z=4000;
     m[0]=f/aspect;m[5]=f;m[10]=(z+n)/(n-z);m[11]=-1;m[14]=2*z*n/(n-z);
@@ -117,10 +120,10 @@ static void renderMenuCar(){
     tMatrix3 rotation;MatrixIdentity(rotation);MatrixRotY(rotation,frame.carTime*float(PI)/4);
     float view[16],projection[16];lookAt(view,Vector(0,1.5,0),Vector(0,0,7));
     std::fill(projection,projection+16,0.f);float f=1/std::tan(float(kNormalFOVY)/2);projection[0]=f*height/width;projection[5]=f;projection[10]=-1.00025f;projection[11]=-1;projection[14]=-.200025f;
-    glClear(GL_DEPTH_BUFFER_BIT);glUseProgram(program);glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);glUniform1f(fogLoc,0);
+    glClear(GL_DEPTH_BUFFER_BIT);glUseProgram(program);glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);glUniform1f(fogLoc,0);glUniform1i(authoredFogLoc,0);
     glUniform1i(environmentLightingLoc,0); // current provisional model backend, original placement
     struct Item{const Draw* d;tMatrix4 model;tMatrix3 normal;};std::vector<Item> items;
-    for(const auto& d:draws)if(d.actor<0&&d.scene==paintScene(car,frame.color)){
+    for(const auto& d:draws)if(d.actor<0&&!d.raceOnly&&d.scene==paintScene(car,frame.color)){
         Item item{};item.d=&d;std::memcpy(item.model,d.model,sizeof(item.model));std::memcpy(item.normal,d.normal,sizeof(item.normal));
         if(d.part>=0){const auto& w=def->wheels[d.part];float sign=w.pos.x<0?-1.f:1.f;tMatrix3 orientation;MatrixIdentity(orientation);
             MatrixScale(orientation,w.width,w.radius,w.radius);MatrixRotY(orientation,w.pos.x<0?0:float(PI));MatrixRotZ(orientation,-sign*w.tilt);
@@ -172,8 +175,12 @@ static void render() {
     tVector3 eye=at+Vector(std::sin(angle)*std::cos(pitch),std::sin(pitch),std::cos(angle)*std::cos(pitch))*distance;
     float view[16],projection[16];lookAt(view,eye,at);perspective(projection,float(width)/height);
     soundEye=eye;soundRight=Vector(view[0],view[4],view[8]);
+    if(activeScene>=100)skyRenderer.render(view,float(width)/height,textures);glUseProgram(program);
     glUniformMatrix4fv(viewLoc,1,GL_FALSE,view);glUniformMatrix4fv(projLoc,1,GL_FALSE,projection);
     glUniform1f(fogLoc,activeScene<100?0.f:.0006f);
+    bool authoredFog=activeScene>=100&&gMapEnv&&gMapEnv->fogBegin>0&&gMapEnv->fogEnd>gMapEnv->fogBegin;
+    glUniform1i(authoredFogLoc,authoredFog);tVector3 fog=activeScene>=100&&gEnvironment?gEnvironment->fogColor:Vector(.46f,.62f,.72f);if(authoredFog)fog=gMapEnv->fogColor;
+    glUniform3f(fogColorLoc,fog.x,fog.y,fog.z);glUniform2f(fogRangeLoc,authoredFog?gMapEnv->fogBegin:0,authoredFog?gMapEnv->fogEnd:1);
     tVector3 light=Vector(.4f,.8f,.5f),ambient=Vector(.35f,.35f,.35f),diffuse=Vector(.65f,.65f,.65f);
     if(activeScene>=100&&gEnvironment){ambient=gEnvironment->ambient;diffuse=gEnvironment->diffuse*.25f;light=gMapEnv&&!VectorZero(gMapEnv->lightDir)?gMapEnv->lightDir:gEnvironment->lightDir;}
     if(sqr(light)<1e-8f)light=Vector(0,1,0);else light=!light;
@@ -191,6 +198,7 @@ static void render() {
         bool moving=actor!=nullptr;
         bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
         bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
+        if(d.scene==100&&d.envFlags&&gEnvironment&&!(d.envFlags&gEnvironment->envFlags))continue;
         if(!visible||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
         PreparedDraw item{};item.source=&d;
         tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
@@ -290,6 +298,7 @@ EMSCRIPTEN_KEEPALIVE int rl_mount_redplug(const uint8_t* bytes,size_t size,int a
     try{if(menusInitialized||menusScheduled||redline::menus::Running()||driveRunning)throw std::runtime_error("Load packages before starting menus");PortableMountRedplug(bytes,size,append!=0);gFileErrorReporting=false;runtimeDefinitions=0;runtimeError.clear();return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}
 }
 EMSCRIPTEN_KEEPALIVE const char* rl_asset_name(int ref){return ref>=0&&ref<gFileTableSize?FileGetName(ref):"";}
+EMSCRIPTEN_KEEPALIVE void rl_asset_release(int ref){FileReleaseData(ref);}
 EMSCRIPTEN_KEEPALIVE int rl_asset_origin(int ref){return ref>=0&&ref<gFileTableSize?PortableAssetOrigin(ref):-1;}
 EMSCRIPTEN_KEEPALIVE const double* rl_package_decode_stats(){return PortablePackageDecodeStats();}
 EMSCRIPTEN_KEEPALIVE int rl_asset_size(int ref){try{return FileGetSize(ref);}catch(const std::exception& e){runtimeError=e.what();return -1;}}
@@ -299,6 +308,17 @@ EMSCRIPTEN_KEEPALIVE int rl_package_catalog(const int* cars,int nc,const int* ma
     for(int i=0;i<nc;i++){if(cars[i]<0||cars[i]>=gFileTableSize)throw std::runtime_error("Invalid car reference");c.push_back(FileGetName(cars[i]));PortableValidateVehicleDefinition(c.back().c_str());}
     for(int i=0;i<nm;i++){if(maps[i]<0||maps[i]>=gFileTableSize)throw std::runtime_error("Invalid map reference");m.push_back(FileGetName(maps[i]));}
     redline::menus::Catalog(c,m);return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}}
+EMSCRIPTEN_KEEPALIVE int rl_environment_catalog(const int* refs,int count){try{if(count<1||count>64)throw std::runtime_error("Invalid environment count");std::vector<std::string> names;for(int i=0;i<count;i++){if(refs[i]<0||refs[i]>=gFileTableSize)throw std::runtime_error("Invalid environment ref");names.push_back(FileGetName(refs[i]));}redline::menus::EnvironmentCatalog(names);selectedEnvironment=0;return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}}
+EMSCRIPTEN_KEEPALIVE int rl_environment_select(int index){if(driveRunning||index<0||index>=int(redline::menus::Environments().size()))return 0;selectedEnvironment=index;return 1;}
+EMSCRIPTEN_KEEPALIVE void rl_bind_sky_ref(int ref,int texture){if(ref>=0&&texture>=0&&texture<int(textures.size()))skyRenderer.bindings[ref]=texture;}
+EMSCRIPTEN_KEEPALIVE const char* rl_environment_name(){return gEnvironment?gEnvironment->name:"";}
+EMSCRIPTEN_KEEPALIVE int rl_environment_sky_ref(int face){return face>=0&&face<6?skyRenderer.ref(face):-1;}
+EMSCRIPTEN_KEEPALIVE int rl_environment_ref(){return gEnvironment?FileGetReference(const_cast<char*>(redline::menus::Environments()[selectedEnvironment].c_str())):-1;}
+EMSCRIPTEN_KEEPALIVE int rl_environment_surfaces(){return gEnvironment?gEnvironment->surfaceTypes:-1;}
+EMSCRIPTEN_KEEPALIVE int rl_visible_track_draw_count(){return int(std::count_if(draws.begin(),draws.end(),[](const Draw& d){return d.scene==100&&d.track==selectedTrack&&(!d.envFlags||(gEnvironment&&(d.envFlags&gEnvironment->envFlags)));}));}
+EMSCRIPTEN_KEEPALIVE int rl_environment_flags(){return gEnvironment?gEnvironment->envFlags:0;}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_env_flags(int flags){if(!draws.empty())draws.back().envFlags=flags;}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_race_only(int on){if(!draws.empty())draws.back().raceOnly=on!=0;}
 EMSCRIPTEN_KEEPALIVE void rl_gpu_finish(){glFinish();}
 EMSCRIPTEN_KEEPALIVE const char* rl_runtime_error(){return runtimeError.c_str();}
 EMSCRIPTEN_KEEPALIVE unsigned rl_definition_count(){return runtimeDefinitions?runtimeDefinitions:PortableParsedCount();}
@@ -318,7 +338,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,i
     for(int actor=0;actor<(opponent<0?1:2);actor++){int index=actor?opponent:car;auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[index].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));if(drivePaint[actor]<0||drivePaint[actor]>=std::max(c->numColors,1)){runtimeError="Invalid car paint";return 0;}}
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
     try{
-        PortableStartVehicle(names[car].c_str(),trackNames[selectedTrack].c_str(),12345,laps,opponent<0?nullptr:names[opponent].c_str(),demo!=0,reverse!=0);
+        PortableStartVehicle(names[car].c_str(),trackNames[selectedTrack].c_str(),12345,laps,opponent<0?nullptr:names[opponent].c_str(),demo!=0,reverse!=0,redline::menus::Environments()[selectedEnvironment].c_str());
         redline::ui::Reset();originalUI.triangles=originalUI.missing=0;
         for(int i=0;i<PortablePlayerCount();i++){auto* p=static_cast<tCarPhysics*>(PortableRaceCar(i)->physics);p->color=drivePaint[i];}
         driveCars[0]=car;driveCars[1]=opponent;
@@ -339,8 +359,8 @@ EMSCRIPTEN_KEEPALIVE int rl_select_track(int track){
     if(track<0||track>=int(trackNames.size())){runtimeError="Invalid track selection";return -1;}
     try{
         // Open first: backend rolls back on failure, preserving a paused race.
-        PortableOpenRoadWorld(trackNames[track].c_str(),"daylight.env");
-        rl_drive_stop();selectedTrack=track;runtimeError.clear();return PortableRoadSegmentCount();
+        PortableOpenRoadWorld(trackNames[track].c_str(),redline::menus::Environments()[selectedEnvironment].c_str());
+        auto* chosenMapEnv=gMapEnv;rl_drive_stop();gMapEnv=chosenMapEnv;selectedTrack=track;runtimeError.clear();return PortableRoadSegmentCount();
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_track_count(){return int(trackNames.size());}
@@ -380,7 +400,7 @@ EMSCRIPTEN_KEEPALIVE int rl_menu_status(){return !menuError.empty()?-1:redline::
 EMSCRIPTEN_KEEPALIVE const char* rl_menu_error(){return menuError.c_str();}
 EMSCRIPTEN_KEEPALIVE const char* rl_menu_title(){return redline::menus::Title().c_str();}
 EMSCRIPTEN_KEEPALIVE int rl_menu_selection(){return redline::menus::Selection();}
-EMSCRIPTEN_KEEPALIVE const int* rl_menu_request(){static int out[10];const auto& q=redline::menus::Pending();int values[]={q.kind,q.id,q.car,q.color,q.opponent,q.opponentColor,q.track,q.laps,q.reverse,0};std::copy(values,values+10,out);return out;}
+EMSCRIPTEN_KEEPALIVE const int* rl_menu_request(){static int out[10];const auto& q=redline::menus::Pending();int values[]={q.kind,q.id,q.car,q.color,q.opponent,q.opponentColor,q.track,q.laps,q.reverse,q.environment};std::copy(values,values+10,out);return out;}
 EMSCRIPTEN_KEEPALIVE void rl_menu_ack(int id,int success){redline::menus::Acknowledge(id,success!=0);}
 EMSCRIPTEN_KEEPALIVE const int* rl_menu_input_trace(){return redline::menus::InputTrace();}
 EMSCRIPTEN_KEEPALIVE void rl_menu_input(int key,int character,int down){redline::menus::Inject(key,char(character),down!=0);}
@@ -434,9 +454,9 @@ EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
     std::copy(v,v+21,raceResult);return raceResult;
 }
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
-EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<4)draws.back().part=part;}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<kMaxWheels)draws.back().part=part;}
 EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
-    try{PortableOpenRoadWorld(trackNames[selectedTrack].c_str(),"daylight.env");runtimeError.clear();return PortableRoadSegmentCount();}
+    try{PortableOpenRoadWorld(trackNames[selectedTrack].c_str(),redline::menus::Environments()[selectedEnvironment].c_str());runtimeError.clear();return PortableRoadSegmentCount();}
     catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE const float* rl_road_probe(float sample){
@@ -477,7 +497,7 @@ n=normalMatrix*normal;texcoord=uv;lightcoord=uv2;})";
 precision highp float;
 in vec3 n;in vec2 texcoord;in vec2 lightcoord;in float depth;
 uniform sampler2D diffuseMap,lightMap;uniform int flags,phase;uniform float fogDensity,solidAlpha;
-uniform bool environmentLighting;uniform vec3 sunDirection,ambientLight,sunLight;
+uniform bool environmentLighting,authoredFog;uniform vec3 sunDirection,ambientLight,sunLight,fogColor;uniform vec2 fogRange;
 out vec4 color;
 void main(){vec4 c=texture(diffuseMap,texcoord);
 if((flags&16)!=0&&c.a<=0.5)discard;
@@ -492,7 +512,7 @@ if((flags&2048)==0){
 vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*illumination;
 
 if((flags&16777216)!=0)rgb=vec3(.1,.95,.7);
-float fog=1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,vec3(.46,.62,.72),fog);
+float fog=authoredFog?clamp((depth-fogRange.x)/(fogRange.y-fogRange.x),0.0,1.0):1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,fogColor,fog);
 color=vec4(rgb,phase==2?c.a:1.0);})";
     GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return 0;
     program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);
@@ -500,7 +520,7 @@ color=vec4(rgb,phase==2?c.a:1.0);})";
     glUseProgram(program);
     viewLoc=glGetUniformLocation(program,"view");projLoc=glGetUniformLocation(program,"projection");
     modelLoc=glGetUniformLocation(program,"model");normalLoc=glGetUniformLocation(program,"normalMatrix");
-    flagsLoc=glGetUniformLocation(program,"flags");phaseLoc=glGetUniformLocation(program,"phase");fogLoc=glGetUniformLocation(program,"fogDensity");
+    flagsLoc=glGetUniformLocation(program,"flags");phaseLoc=glGetUniformLocation(program,"phase");fogLoc=glGetUniformLocation(program,"fogDensity");fogColorLoc=glGetUniformLocation(program,"fogColor");fogRangeLoc=glGetUniformLocation(program,"fogRange");authoredFogLoc=glGetUniformLocation(program,"authoredFog");
     environmentLightingLoc=glGetUniformLocation(program,"environmentLighting");sunDirectionLoc=glGetUniformLocation(program,"sunDirection");
     ambientLightLoc=glGetUniformLocation(program,"ambientLight");sunLightLoc=glGetUniformLocation(program,"sunLight");
     glUniform1f(glGetUniformLocation(program,"solidAlpha"),redline::kSolidAlpha);

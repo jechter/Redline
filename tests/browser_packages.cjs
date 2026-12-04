@@ -32,7 +32,7 @@ const fs = require('node:fs');
     await ready();
     const originalHash = await page.evaluate(() => redlinePreview.scene.source_sha256);
     assert.equal(await page.evaluate(() => redlinePreview.runtime._rl_asset_count()), 1623);
-    assert.equal(await page.evaluate(() => redlinePreview.scene.cars.length), 3);
+    assert.equal(await page.evaluate(() => redlinePreview.scene.cars.length), 19);
     assert.ok(urls.some(s => s.endsWith('/assets/data.redplug')));
     assert.ok(!urls.some(s => /\/mesh-\d+\.bin/.test(s)));
     const basePrefs = await page.evaluate(() => localStorage.getItem('redline.browser.menu-options.v1'));
@@ -81,13 +81,13 @@ const fs = require('node:fs');
     }));
     assert.equal(await page.evaluate(() => localStorage.getItem('redline.browser.profile.v1')), baseSave);
     assert.equal(await page.evaluate(() => localStorage.getItem('redline.browser.menu-options.v1')), basePrefs);
-    assert.equal(content.cars.length, 4);
-    assert.equal(content.tracks.length, 3);
+    assert.equal(content.cars.length, 20);
+    assert.equal(content.tracks.length, 20);
     assert.equal(content.cars[1], 'Mini');
-    assert.equal(content.cars[3], 'Plug-in Mini %n');
-    assert.equal(content.tracks[2], 'Plug-in City %s');
+    assert.ok(content.cars.includes('Plug-in Mini %n'));
+    assert.ok(content.tracks.includes('Plug-in City %s'));
     assert.notEqual(content.source, originalHash);
-    assert.equal(content.meshes[0][0].count, 3);
+    assert.equal(content.meshes.length,0); // New plug-in geometry remains lazy.
     const title = async t => {
       await page.waitForFunction(t => redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title()) === t, t, {
         timeout: 15000
@@ -96,9 +96,8 @@ const fs = require('node:fs');
     };
     await page.keyboard.press('Enter');
     await title('Select Map');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('KeyP');
     await page.waitForTimeout(100);
-    await page.keyboard.press('ArrowRight');
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press('ArrowDown');
       await page.waitForTimeout(80);
@@ -115,12 +114,14 @@ const fs = require('node:fs');
       await page.keyboard.press('ArrowDown');
       await page.waitForTimeout(80);
     }
+    await page.evaluate(()=>{const r=redlinePreview.runtime,ack=r._rl_menu_ack,start=r._rl_race_start_direction;window.raceStarts=0;r._rl_race_start_direction=(...args)=>{window.raceStarts++;return start(...args);};r._rl_menu_ack=(id,ok)=>{const p=r._rl_menu_request()/4;if(r.HEAP32[p]===1)setTimeout(()=>ack(id,ok),150);else ack(id,ok);};});
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => redlinePreview.runtime._rl_menu_status() === 2 && window.redlineDrive?.[6] > 10, null, {
       timeout: 30000
     });
-    assert.equal(await page.locator('#car').inputValue(), '3');
-    assert.equal(await page.locator('#track').inputValue(), '2');
+    assert.equal(await page.evaluate(()=>window.raceStarts),1);
+    assert.equal(await page.locator('#car').inputValue(), String(content.cars.indexOf('Plug-in Mini %n')));
+    assert.equal(await page.locator('#track').inputValue(), String(content.tracks.indexOf('Plug-in City %s')));
     await page.keyboard.down('ArrowUp');
     await page.waitForFunction(() => redlineDrive[3] > 15, null, {
       timeout: 30000
@@ -142,7 +143,7 @@ const fs = require('node:fs');
     await page.click('#browserTools');
     await Promise.all([page.waitForNavigation(), page.click('#clearPlugins')]);
     await ready();
-    assert.equal(await page.evaluate(() => redlinePreview.scene.cars.length), 3);
+    assert.equal(await page.evaluate(() => redlinePreview.scene.cars.length), 19);
     assert.equal(await page.evaluate(() => redlinePreview.scene.source_sha256), originalHash);
     // The fallback path is explicit and still uses stored mip levels, not generated mipmaps.
     await page.goto(base + '/?forceRGBA=1&profileGPU=1');
@@ -164,6 +165,7 @@ const fs = require('node:fs');
       buffer: bad
     });
     await Promise.all([page.waitForNavigation(), page.click('#applyPlugins')]);
+    await ready();await page.keyboard.press('Enter');await title('Select Map');for(let i=0;i<4;i++){await page.keyboard.press('ArrowDown');await page.waitForTimeout(80);}await page.keyboard.press('Enter');await title('Select Gameplay Mode');await page.keyboard.press('Enter');await title('Select Car');await page.keyboard.press('KeyP');
     await page.waitForFunction(() => document.querySelector('#error').textContent, null, {
       timeout: 60000
     });

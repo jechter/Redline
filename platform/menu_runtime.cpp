@@ -34,6 +34,7 @@ std::set<std::pair<int,int>> loadedCars;std::set<void*> menuAllocations;
 std::string title;int selection=0;
 std::vector<std::string> cars={"500gt.car","mini.car","diablo.car"};
 std::vector<std::string> maps={"city2.mapinfo","highspeed.mapinfo"};
+std::vector<std::string> environments={"daylight.env"};
 int indexOf(int ref,const std::vector<std::string>& names){for(size_t i=0;i<names.size();i++)if(ref==FileGetReference(const_cast<char*>(names[i].c_str())))return int(i);return -1;}
 void yield(){if(!yieldHook)throw std::runtime_error("Original menu scheduler not installed");yieldHook();}
 void unavailable(){throw std::runtime_error("Unsupported menu service reached");}
@@ -49,6 +50,9 @@ const std::string& Title(){return title;}int Selection(){return selection;}
 void ObserveMenu(tInterfaceMenuDescribtion* menu,int selected){title=menu->title;selection=selected;}
 const std::vector<std::string>& Cars(){return cars;}const std::vector<std::string>& Maps(){return maps;}
 void Catalog(const std::vector<std::string>& c,const std::vector<std::string>& m){if(running||c.empty()||c.size()>64||m.empty()||m.size()>128)throw std::runtime_error("Invalid or live package catalog");cars=c;maps=m;loadedCars.clear();}
+const std::vector<std::string>& Environments(){return environments;}
+void EnvironmentCatalog(const std::vector<std::string>& names){if(running||names.empty()||names.size()>64)throw std::runtime_error("Invalid environment catalog");environments=names;}
+bool EnvironmentAllowed(int ref){return indexOf(ref,environments)>=0;}
 bool CarAllowed(int ref){return indexOf(ref,cars)>=0;}
 bool MapAllowed(int ref){return indexOf(ref,maps)>=0;}
 int OpponentLimit(){return 1;}
@@ -59,7 +63,7 @@ void ConfigureMenu(tInterfaceMenuDescribtion* menu){
     auto disable=[&](int i){if(i>=menu->numItems)return;menu->items[i].flags|=kInterfaceMenuItemDisabled;std::strcpy(menu->items[i].describtion,"Not available in this browser port yet.");};
     if(name.empty()&&menu->numItems>=7){for(int i:{1,2,3,5})disable(i);menu->easterEggEnable=false;}
     if(name=="Select Gameplay Mode")for(int i:{1,2,3})disable(i);
-    if(name=="Select Map")disable(3); // Only Daylight has renderer/race coverage.
+    if(name=="Select Map"&&environments.size()==1)disable(3); // Only Daylight has renderer/race coverage.
     if(name=="Options")for(int i:{1,2,3,4})disable(i);
     if(name=="Gameplay Options")for(int i:{1,2,4,5,6,8,9})disable(i);
     if(name=="Audio Options")for(int i:{2,3,4})disable(i);
@@ -106,8 +110,8 @@ void SetupLighting(){} // GPU preview uses the current original environment.
 int HasChallengeRequirements(int requirements,int hasReq){for(int i=0;i<16;i++)if(((unsigned(requirements)>>(i*2))&3)>((unsigned(hasReq)>>(i*2))&3))return false;return true;}
 int RunGame(tGameInfo* info){
     using namespace redline::menus;
-    request.kind=1;request.car=indexOf(info->playerCars[0],cars);request.color=info->playerColors[0];request.track=indexOf(info->map,maps);request.laps=info->numLaps;request.reverse=info->reverse;request.opponent=info->numPlayers>1?indexOf(info->playerCars[1],cars):-1;request.opponentColor=info->numPlayers>1?info->playerColors[1]:0;
-    if(request.car<0||request.track<0||info->numPlayers>2||info->arcade!=0)unavailable();
+    request.environment=indexOf(info->environment,environments);request.kind=1;request.car=indexOf(info->playerCars[0],cars);request.color=info->playerColors[0];request.track=indexOf(info->map,maps);request.laps=info->numLaps;request.reverse=info->reverse;request.opponent=info->numPlayers>1?indexOf(info->playerCars[1],cars):-1;request.opponentColor=info->numPlayers>1?info->playerColors[1]:0;
+    if(request.environment<0||request.car<0||request.track<0||info->numPlayers>2||info->arcade!=0)unavailable();
     waitRequest();inRace=true;redline::ui::MenuFrame(false);while(inRace)yield();
     gConfig=&config;gGameInfo=&gInterfaceGInfo;FlushKeys();redline::ui::MenuFrame(true);redline::ui::ClearDrawing();return 0;
 }

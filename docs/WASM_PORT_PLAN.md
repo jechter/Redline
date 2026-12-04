@@ -1,5 +1,7 @@
 # Redline → WebAssembly port plan
 
+Full stock catalog/environment status: [CONTENT_CATALOG.md](CONTENT_CATALOG.md).
+
 Runtime original-package/plug-in loading and profiling: [REDPLUG.md](REDPLUG.md).
 
 Implementation progress: [runtime/parser/road-contact milestone status](PORT_STATUS.md). The original plan below remains the roadmap, not a claim that every gate is complete.

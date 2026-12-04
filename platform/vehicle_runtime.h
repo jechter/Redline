@@ -4,7 +4,7 @@
 #include "carphysics.h"
 struct VehicleInput {bool throttle=false,brake=false,left=false,right=false,handbrake=false;};
 // Offline local race using the original vehicle, AI, scenery and lap routines.
-void PortableStartVehicle(const char* car,const char* map="city2.mapinfo",std::uint32_t seed=12345,int laps=3,const char* opponent=nullptr,bool demo=false,bool reverse=false);
+void PortableStartVehicle(const char* car,const char* map="city2.mapinfo",std::uint32_t seed=12345,int laps=3,const char* opponent=nullptr,bool demo=false,bool reverse=false,const char* environment="daylight.env");
 void PortableStopVehicle();
 void PortableSetVehicleInput(VehicleInput input);
 void PortableVehicleTick();

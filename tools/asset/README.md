@@ -39,3 +39,8 @@ Preview manifest v6 retains original full-resolution font, gauges, UI sprites an
 ### Runtime package loading (milestone 15)
 
 The generated v6 bundle remains an explicit diagnostic control and supplies a few uncached base-image fallbacks. The default browser now mounts the original `data.redplug` through `platform/redplug.*`, using this same independent bounded decoder compiled into wasm, and accepts additional browser-selected redplug files. Cached DXT/RGB/RGBA/luminance texture mip chains are loaded directly, without the generated-world 512px cap or GPU mip regeneration. Original model records and audio are decoded at runtime. Unsupported plug-in images fail rather than use stock fallbacks. Build/deploy must now include `assets/data.redplug` as well as frontend/fallback data. See [package support and loading profiles](../../docs/REDPLUG.md); this is not universal plug-in or renderer/reference parity.
+
+
+### Expanded base-image fallbacks (milestone 16)
+
+Manifest v7 retains the diagnostic generated meshes but adds full-resolution decoded pixels for uncached base PICT/TIFF images needed by the full stock catalog. The current manifest has 123 generated meshes / 249 textures; output including the original archive is ~365.5 MiB. This is deployment size, not initial demand-loaded graphics size. Rebuild frontend and data together. Runtime supports all stock cars/maps via original definitions/models/cached mips, with deferred graphics preparation; only unchanged base images can use these fallbacks. The legacy banner conversion/placeholder limitation remains. See [the full catalog status](../../docs/CONTENT_CATALOG.md).

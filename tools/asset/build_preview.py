@@ -244,7 +244,15 @@ def main():
         if int(fields.get('hasOverview','0')):ui_names.add(text(fields['overview']))
         ui_names.add(text(fields['image']))
     ui={name:b.texture(name,full_resolution=True) for name in sorted(ui_names)}
-    result=dict(version=6,cars=cars,tracks=tracks,effects=effects,ui=ui,audio=audio,
+    # Runtime package mode can discover any stock car/map, not just the original
+    # preview subset. Browsers cannot import legacy PICT/TIFF directly; ship checked
+    # full-resolution pixel fallbacks for uncached base images only. Never apply
+    # these to plug-in overrides. Preserve the existing legacy-banner limitation.
+    for entry in b.entries.values():
+        name=entry['name']
+        if Path(name).suffix.lower() in {'.pct','.tif','.png'} and b.resolve(name).lower()==name.lower() and name.lower()!='banner.pct':
+            b.texture(name,full_resolution=True)
+    result=dict(version=7,cars=cars,tracks=tracks,effects=effects,ui=ui,audio=audio,
                 meshes=b.meshes,textures=list(b.textures.values()),validation=validation,
                 source_sha256=hashlib.sha256(b.data).hexdigest(),asset_hashes=b.used,warnings=b.warnings)
     (args.output/'scene.json').write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')

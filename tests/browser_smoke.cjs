@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
     assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_car_value(0,3)),4);
     assert.equal(await page.locator('#mass').innerText(),'1,528 kg');
     for (const [id,name] of [['0','Mustang'],['1','Mini'],['2','Diablo']]) {
-      await page.selectOption('#car',id);
+      await page.selectOption('#car',id);await page.waitForFunction(()=>!document.querySelector('#car').disabled);
       assert.match(await page.locator('#title').innerText(),new RegExp(name,'i'));
       assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);
     }
@@ -62,7 +62,7 @@ const { chromium } = require('playwright');
     await page.selectOption('#laps','1');
     await page.waitForFunction(()=>redlineRace[1]===1&&redlineRace[2]===0&&redlineRace[4]===0);
     assert.equal(await page.locator('#raceResult').isVisible(),false);
-    await page.selectOption('#car','1');assert.match(await page.locator('#title').innerText(),/Mini.*solo race/);
+    await page.selectOption('#car','1');await page.waitForFunction(()=>!document.querySelector('#car').disabled);assert.match(await page.locator('#title').innerText(),/Mini.*solo race/);
     assert.equal(await page.evaluate(()=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_drive_fault())),'');
     await page.selectOption('#opponent','1');
     await page.waitForFunction(()=>redlineRace[12]===2);

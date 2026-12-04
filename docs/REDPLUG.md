@@ -1,4 +1,6 @@
-# Original packages and loading profiles (milestone 15)
+# Original packages and loading profiles (milestones 15–16)
+
+**Current expansion:** [milestone 16](CONTENT_CATALOG.md) expands the earlier three-car/two-track/four-wheel/Daylight slice. All 19 stock cars and maps are indexed, six-wheel/magic physics and environment choices are connected, and graphics are demand-loaded. Remaining renderer/weather/challenge limits still apply. Manifest v7 requires a rebuild.
 
 ## Loading third-party packages
 
@@ -7,7 +9,7 @@ The default browser path now mounts the **original `data.redplug`**, not just th
 1. Open **Browser tools** (button or F2).
 2. In **Redplug plug-ins**, choose one or more `.redplug` files.
 3. Click **Apply selected plug-ins and reload**.
-4. Supported new cars/tracks appear in the **original selection menus**. Original challenge locks still apply.
+4. Supported new cars/tracks/environments appear in the **original selection menus**. Original challenge locks still apply.
 
 Files are stored as browser-local IndexedDB Blobs/Files. They are **not uploaded** to the HTTP server. The game must reload to build a fresh namespace; mounting beneath live parsed references/menus is rejected. **Remove plug-ins and reload** recovers even when a plug-in fails during startup. Storage denial/quota errors are reported by the import controls.
 
@@ -17,10 +19,10 @@ The file-list order determines precedence. New case-insensitive names are added.
 
 This adds actual runtime package support, **not a claim that every historical third-party plug-in is playable yet**:
 
-- Supported game slice: non-flying four-wheel cars, loop tracks, Simulation/Daylight, at most one opponent; original physics remains 75 Hz. Up to 64 selectable cars / 128 maps, including the stock browser subset. Other stock content is indexed but not automatically enabled.
+- Supported game slice: four-to-six-wheel cars and original magic physics, loop and point-to-point maps, selectable environments, Simulation, at most one opponent; original physics remains 75 Hz. Up to 64 selectable cars / 128 maps / 64 environments, including all 19 stock cars/maps and four stock environment choices. Original locks/hidden content still apply in original menus.
 - Visual models use original `.mdl` records, parsed into the current provisional WebGL backend. A small JS definition bridge supplies renderer metadata; authoritative gameplay still uses the original C++ parsers/physics.
 - `.txr` cached RGB/RGBA/luminance and DXT1/3/5 mip chains are validated and uploaded at their stored resolutions. S3TC is used when available **and the entire mip chain has one compressed internal format**. Many legacy files mix DXT levels with raw tiny tails: WebGL requires a uniform internal format, so those chains are decoded wholly to RGBA. A checked CPU fallback also covers missing S3TC support. **Every original mip level is preserved**. There is no 512px cap or mip regeneration on this path. `?forceRGBA=1` exercises the fallback.
-- New uncached plug-in images currently require RGB `.raw`; unsupported new PICT/TIFF/PNG/etc. fail explicitly rather than quietly borrowing stock art. A small set of **unchanged base-package** uncached images still uses the existing offline-converted fallback; original PICT importer parity remains unverified. Animated/3D/reflection rendering retains existing backend limitations.
+- New uncached plug-in images currently require RGB `.raw` or the supported `.raw3d` first RGBA slice; unsupported new PICT/TIFF/PNG/etc. fail explicitly rather than quietly borrowing stock art. **Unchanged base-package** uncached images use checked full-resolution offline fallbacks in manifest v7; original PICT importer parity remains unverified. Animated/3D/reflection rendering retains existing backend limitations.
 - Original `asnd/mIMA` and 16-bit PCM AIFF audio are decoded on demand in the browser; RIFF/WAV uses browser decoding. Other codecs are unavailable and reported through audio status. The mIMA interpretation remains independently inferred, not SDK-executable validated.
 - Unsupported/invalid required content can reject the entire plug-in startup. No replay/network/challenge/progression/full-renderer parity is implied. A real third-party sample should be tested before claiming compatibility with it; current automated coverage uses a synthetic original-format plug-in.
 

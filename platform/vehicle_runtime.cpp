@@ -52,13 +52,12 @@ template<class T>T* clone(T* source,size_t count){
     auto* out=static_cast<T*>(redline::allocate(count*sizeof(T)));std::memcpy(out,source,count*sizeof(T));return out;
 }
 void validate(const tCarDefinition& c){
-    check(c.numWheels==4&&c.numGears>=3&&c.numGears<=32,"Vehicle lab currently supports four-wheel stock cars only");
-    check(!c.magic,"Flying vehicle mode is not enabled in the vehicle lab");
-    check(c.mass>0&&c.engineInertia>0&&c.inertia.x>0&&c.inertia.y>0&&c.inertia.z>0&&c.powerRPM>c.torqueRPM&&c.torqueRPM>0,"Invalid vehicle inertial/engine parameters");
+    check(c.numWheels>=4&&c.numWheels<=kMaxWheels&&c.numGears>=3&&c.numGears<=32,"Unsupported vehicle wheel/gear count");
+    check(c.mass>0&&c.inertia.x>0&&c.inertia.y>0&&c.inertia.z>0&&(c.magic||(c.engineInertia>0&&c.powerRPM>c.torqueRPM&&c.torqueRPM>0)),"Invalid vehicle inertial/engine parameters");
     check(c.numCollBoxes>0&&c.coll&&c.wheels&&c.gearRatios,"Incomplete vehicle definition");
     float powered=0;
     for(int i=0;i<c.numWheels;i++){const auto& w=c.wheels[i];check(w.radius>0&&w.width>0&&w.inertia>0&&w.maxSuspension>0,"Invalid wheel parameters");powered+=w.powered;}
-    check(powered>0&&c.wheels[0].maxAngle>0,"Missing drive or steering wheels");
+    check((c.magic||powered>0)&&c.wheels[0].maxAngle>0,"Missing drive or steering wheels");
 }
 void finitePose(const tGameEntity& e){
     for(float v:{e.pos.x,e.pos.y,e.pos.z,e.velo.x,e.velo.y,e.velo.z})check(std::isfinite(v),"Nonfinite entity state");
@@ -114,11 +113,11 @@ void PortableStopVehicle(){
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
 }
-void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse){
+void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse,const char* environment){
     PortableStopVehicle();
     try{
     check(laps>=1&&laps<=kMaxLaps,"Invalid solo race lap count");
-    PortableOpenRoadWorld(mapName,"daylight.env");
+    PortableOpenRoadWorld(mapName,environment);
     auto candidate=std::make_unique<State>();
     redline::AllocationScope owned(&candidate->allocations);
     candidate->config.automatic=true;candidate->reverse=reverse;
@@ -126,7 +125,7 @@ void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t 
     auto& sentinel=candidate->sentinel;
     sentinel.next=sentinel.prev=&sentinel;
     gFirstEntity=&sentinel;gConfig=&candidate->config;EntityResetCount();RandomSeed(seed);
-    gGameInfo->numLaps=laps;gGameInfo->reverse=reverse;
+    gGameInfo->numLaps=gMapInfo->loop?laps:1;gGameInfo->reverse=reverse;
     ProcessMapInfo(); // Original visibility, definitions, transforms, checkpoints.
     std::vector<int> visible;
     candidate->mapEntities.resize(gMapInfo->numObjs,nullptr);

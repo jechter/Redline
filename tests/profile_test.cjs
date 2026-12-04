@@ -28,3 +28,12 @@ const shared=memory(),one=new Profile(catalog,()=>shared),two=new Profile(catalo
 assert.equal(new Profile(catalog,()=>shared).best(setup).frames,1000);
 shared.setItem('another-app','untouched');two.clear();assert.equal(shared.getItem('another-app'),'untouched');assert.equal(shared.getItem(KEY),null);
 assert.equal(typeof RULESET,'string');console.log('PASS: versioned settings, scoped frame-accurate bests, AI/DQ exclusion, invalid input/schema, denied/quota storage, merge and scoped clear.');
+// Newly enabled weather must not mix rain times with old daylight records.
+{
+ const catalog={cars:[{source:'mini.car'}],tracks:[{source:'city2.mapinfo'}],environments:[{source:'daylight.env'},{source:'rain.env'}],source_sha256:'a'.repeat(64)};
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const p=new Profile(catalog,()=>storage),day={car:'mini.car',track:'city2.mapinfo',reverse:false,opponent:null},rain={...day,environment:'rain.env'};
+ assert.ok(p.recordLap(day,7500));assert.ok(p.recordLap(rain,4000));assert.equal(p.best(day).frames,7500);assert.equal(p.best(rain).frames,4000);
+ const q=new Profile(catalog,()=>storage);assert.equal(q.best(day).frames,7500);assert.equal(q.best(rain).frames,4000);assert.equal(q.best({...day,environment:'unknown.env'}),null);
+ console.log('PASS: optional weather-scoped PBs preserve legacy daylight keys and keep rain records separate across reload.');
+}

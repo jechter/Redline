@@ -208,7 +208,9 @@
         need(p, r.UTF8ToString(r._rl_runtime_error()));
         const n = r._rl_asset_size(ref);
         need(n >= 0 && n <= 128 * 1048576, 'Invalid decoded asset size');
-        return new Uint8Array(r.HEAPU8.subarray(p, p + n));
+        const copy = new Uint8Array(r.HEAPU8.subarray(p, p + n));
+        r._rl_asset_release(ref);
+        return copy;
       });
     }
     def(name) {
@@ -256,7 +258,9 @@
           id,
           ref,
           fallback: true
-        };else if (key.endsWith('.raw')) {
+        };else if(key.endsWith('.raw3d')) {
+          const bytes=this.get(key),size=Math.sqrt(bytes.length/8);need(Number.isInteger(size)&&size<=4096,'Invalid original 2-layer raw3d');item={...item,width:size,height:size,raw3d:true};
+        }else if (key.endsWith('.raw')) {
           const bytes = this.get(key),
             size = Math.sqrt(bytes.length / 3);
           need(Number.isInteger(size) && size <= 4096, 'Invalid raw texture');
@@ -266,7 +270,7 @@
             height: size,
             raw: true
           };
-        } else throw new Error('Unsupported plug-in image ' + key + ' (supply a cached .txr or RGB .raw texture)');
+        } else throw new Error('Unsupported package image ' + key + ' (supply a cached .txr or RGB .raw texture)');
       }
       this.scene.textures.push(item);
       this.textureNames.set(key, id);
@@ -383,48 +387,53 @@
         scale
       };
     }
-    car(name) {
-      const [f, records] = this.def(name);
-      need(Number(f.numWheels) === 4 && !Number(f.magic || 0), 'Only non-flying four-wheel cars are supported: ' + name);
-      const n = Math.max(1, Number(f.numColors || 1));
-      need(Number.isInteger(n) && n <= 256, 'Too many car paints');
-      const objects = [this.instance(text(f.model))];
-      if (text(f.interiorModel)) objects.push(this.instance(text(f.interiorModel)));
-      for (let i = 0; i < 4; i++) {
-        const w = records[i],
-          pos = vec(w['wheels.pos']),
-          radius = number(w['wheels.radius']);
-        objects.push(this.instance(text(w['wheels.model']), pos, [0, pos[0] > 0 ? 180 : 0, 0], [number(w['wheels.width']), radius, radius], Number(w['wheels.texture'] || 0)));
+    car(name, color = 0) {
+      const [f, records] = this.def(name), wheels = Number(f.numWheels);
+      need(Number.isInteger(wheels) && wheels >= 4 && wheels <= 6, 'Unsupported wheel count: ' + name);
+      const objects = [this.instance(text(f.model), undefined, undefined, undefined, color)];
+      if (text(f.interiorModel)) objects.push(this.instance(text(f.interiorModel), undefined, undefined, undefined, color));
+      const addons = Number(f.initialAddOns || 0), count = Number(f.numAddOns || 0);
+      need(Number.isInteger(count) && count >= 0 && count <= 32, 'Invalid add-on count');
+      for(let i=0;i<count;i++) if(((addons >>> i)&1) && Number(records[i]?.['addOns.hasGraphic'] || 0))
+        objects.push({...this.instance(text(records[i]['addOns.model']), undefined, undefined, undefined, color)});
+      for (let i = 0; i < wheels; i++) {
+        const w = records[i], pos = vec(w['wheels.pos']), radius = number(w['wheels.radius']);
+        objects.push({...this.instance(text(w['wheels.model']), pos, [0, pos[0]>0?180:0,0], [number(w['wheels.width']),radius,radius], Number(w['wheels.texture']||0)), part:i});
       }
-      const variants = [objects];
-      for (let color = 1; color < n; color++) {
-        const o = [this.instance(text(f.model), undefined, undefined, undefined, color)];
-        if (text(f.interiorModel)) o.push(this.instance(text(f.interiorModel), undefined, undefined, undefined, color));
-        o.push(...objects.slice(-4));
-        variants.push(o);
-      }
-      return {
-        name: text(f.carName),
-        source: name,
-        objects,
-        variants,
-        audio: Object.fromEntries(['engineSample', 'hallSample'].map(k => [k, this.resolve(text(f[k]))]))
-      };
+      return objects;
+    }
+    prepareCar(index, color = 0) {
+      const car = this.scene.cars[index];need(car && Number.isInteger(color) && color >= 0 && color < car.variants.length, 'Invalid car/paint');
+      if(!car.variants[color]) car.variants[color] = this.car(car.source,color);
+      if(color===0)car.objects=car.variants[0];return car.variants[color];
+    }
+    prepareTrack(index) {
+      const track=this.scene.tracks[index];need(track,'Invalid map');
+      if(!track.objects)Object.assign(track,this.track(track.source));return track.objects;
+    }
+    prepareEnvironment(trackIndex, environmentIndex) {
+      const track=this.scene.tracks[trackIndex], requested=this.scene.environments[environmentIndex];need(track&&requested,'Invalid weather');
+      const [m,records]=this.def(track.source);let [f]=this.def(requested.source),actual=requested.source;
+      if(Number(m.useAltEnv||0)&&Number(f.hasAltEnv||0)){actual=text(f.altEnv);[f]=this.def(actual);}
+      let override={};for(let i=0;i<Number(m.numMapEnvs||0);i++)if(Number(records[i]?.['mapEnv.envFlags']||0)&Number(f.envFlags||0))override=records[i];
+      const sky=['sky0','sky90','sky180','sky270','skytop','skybot'].map(k=>this.texture(text(override['mapEnv.'+k])||text(f[k])));
+      return {source:actual,name:text(f.name),flags:Number(f.envFlags||0),sky};
     }
     track(name) {
       const [f, records] = this.def(name);
-      need(Number(f.loop || 0), 'Plug-in point-to-point tracks are not enabled: ' + name);
+
       const count = Number(f.numObjs);
       need(Number.isInteger(count) && count >= 0 && count <= 65536, 'Invalid map object count');
       const objects = [];
       for (let i = 0; i < count; i++) {
         const o = records[i];
-        if (!o?.['obj.model'] || Number(o['obj.envFlags'] || 0) && !(Number(o['obj.envFlags']) & 1)) continue;
+        if (!o?.['obj.model']) continue;
         let model = text(o['obj.model']);
         if (model.toLowerCase().endsWith('.ent')) model = text(this.def(model)[0].model);
         objects.push({
           ...this.instance(model, vec(o['obj.pos']), vec(o['obj.dir']), undefined, Number(o['obj.color'] || 0)),
-          mapObject: i
+          mapObject: i,
+          envFlags: Number(o['obj.envFlags'] || 0)
         });
       }
       const bytes = this.get(text(f.road)),
@@ -453,15 +462,13 @@
       };
     }
     build() {
-      const cars = ['500gt.car', 'mini.car', 'diablo.car'],
-        maps = ['city2.mapinfo', 'highspeed.mapinfo'];
-      for (const [name, ref] of this.names) if (this.r._rl_asset_origin(ref) > 0) {
-        if (name.endsWith('.car') && !cars.includes(name)) cars.push(name);
-        if (name.endsWith('.mapinfo') && !maps.includes(name)) maps.push(name);
-      }
-      need(cars.length <= 64 && maps.length <= 128, 'Too many plug-in cars/maps');
-      this.scene.cars = cars.map(name => this.car(name));
-      this.scene.tracks = maps.map(name => this.track(name));
+      const cars = ['500gt.car','mini.car','diablo.car'], maps=['city2.mapinfo','highspeed.mapinfo'];
+      for(const [name] of this.names){if(name.endsWith('.car')&&!cars.includes(name))cars.push(name);if(name.endsWith('.mapinfo')&&!maps.includes(name))maps.push(name);}
+      need(cars.length<=64&&maps.length<=128,'Package catalog limit exceeded');
+      this.scene.cars=cars.map(name=>{const [f]=this.def(name),n=Math.max(1,Number(f.numColors||1)),wheels=Number(f.numWheels);need(Number.isInteger(n)&&n<=256&&wheels>=4&&wheels<=6,'Invalid car shape');return {name:text(f.carName),source:name,numWheels:wheels,magic:!!Number(f.magic||0),secret:!!Number(f.secret||0),objects:null,variants:Array(n).fill(null),audio:Object.fromEntries(['engineSample','hallSample'].map(k=>[k,this.resolve(text(f[k]))]))};});
+      this.scene.tracks=maps.map(name=>{const [f]=this.def(name);return {name:text(f.name),source:name,loop:!!Number(f.loop||0),hidden:!!Number(f.hideMap||0),objects:null,center:[0,0,0],distance:900,probe:90.5};});
+      const environments=['daylight.env'];for(const [name] of this.names)if(name.endsWith('.env')&&!environments.includes(name))environments.push(name);
+      this.scene.environments=environments.map(source=>({source,name:text(this.def(source)[0].name)}));
       for (const [name, id] of Object.entries(this.base.ui)) this.scene.ui[name] = this.texture(this.base.textures[id].name);
       for (const [name, id] of Object.entries(this.base.effects)) this.scene.effects[name] = this.texture(this.base.textures[id].name);
       for (const name of maps) {

@@ -1,6 +1,6 @@
 # Redline — WebAssembly port
 
-Original Redline sources, with a work-in-progress browser port. **The current build is an early local race—not the complete restored game.** Three stock cars can race on City Short Circuit or High Speed Loop in either direction using the original tire, suspension, drivetrain, controls, road/scenery collision and checkpoint/lap routines at 75 Hz. Add one original-AI opponent, or watch an AI demo. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
+Original Redline sources, with a work-in-progress browser port. **The current build is an early local race—not the complete restored game.** The full stock catalog (19 cars, 19 track definitions and four selectable weather environments) is now discovered directly from the package; original locks and hidden challenge entries remain intact. Cars can race in either direction using the original tire, suspension, drivetrain, controls, road/scenery collision and checkpoint/lap routines at 75 Hz. Add one original-AI opponent, or watch an AI demo. Rendering uses C++/WebGL 2 and the original vector/matrix code; the original file API/parser supplies the runtime definitions.
 
 ## Direction: restore the original game
 
@@ -8,9 +8,11 @@ Original Redline sources, with a work-in-progress browser port. **The current bu
 
 For a Docker Desktop installation on the same Mac as the browser, an optional [localhost-only preview helper](docs/LOCAL_PREVIEW.md) bypasses Tailscale for game traffic without recreating containers.
 
+See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
+
 ## Packages and loading diagnostics
 
-The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new four-wheel cars/loop tracks join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images and broader modes remain unsupported; failures are explicit.
+The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images, broader modes and full weather-effect rendering remain unsupported; failures are explicit.
 
 The base archive is cached locally after its first successful read. **Base archive cache → Use local base file and reload** can bypass that first HTTP transfer using your original `data.redplug`. Mixed compressed/raw mip chains use whole-chain RGBA for WebGL completeness, preserving the original levels.
 
@@ -31,9 +33,9 @@ python3 -m pip install -r tools/asset/requirements.txt
 python3 -m http.server 8080 --directory build/web
 ```
 
-Open <http://localhost:8080>. Use the original **Quick Race** flow: select map/direction/laps → Simulation → car/paint → opponents → race. Arrows and Enter navigate; Esc goes back. Original challenge locks remain in place (the Mini is initially available); this port does not unlock cars or restore progression. Unsupported choices are visibly disabled: the available slice is two tracks, three loaded car models, Simulation, Daylight and at most one opponent. The original options support units, HUD transparency, guide signs, sound volume and interface sounds, saved locally when storage is usable.
+Open <http://localhost:8080>. Use the original **Quick Race** flow: select map/direction/laps → Simulation → car/paint → opponents → race. Arrows and Enter navigate; Esc goes back. Original challenge locks remain in place (the Mini is initially available); this port does not unlock cars or restore progression. Unsupported choices are visibly disabled: the package catalog now includes all 19 cars/tracks and four weather choices, with Simulation and at most one opponent. The original Quick Race menu shows six normal courses; hidden challenge definitions and locked/secret cars retain the original restrictions. The original options support units, HUD transparency, guide signs, sound volume and interface sounds, saved locally when storage is usable.
 
-**F2 / Browser tools** exposes diagnostics, including all three cars, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, and **P** pauses. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
+**F2 / Browser tools** exposes diagnostics, including all 19 stock cars/maps, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, and **P** pauses. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
 Car studio/track inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the track inspector, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. Track geometry/textures load on demand and share a page-local GPU cache. Original cached textures now retain their stored resolution and mip chains; S3TC uploads have a CPU RGBA fallback. A few uncached base images still use converted fallback pixels. The explicit `?packages=0` generated-preview control retains its older mip cap. The generated fallback bundle is ~112.9 MiB; deployment now additionally includes the ~204 MiB original package, with the other track and audio demand-loaded instead of downloading the full 214 MB package. Audio is fetched separately only after sound is enabled; generated audio adds about 9 MiB to the deployable bundle. Asset generation remains an offline build step. Changing tracks restarts a running race; failed downloads retain the prior track and can be retried.
 
 **Rendering:** opaque texels in alpha materials now write depth, while soft-alpha triangles are sorted globally back-to-front. This fixes inner wheel faces showing through the outer rim/sidewall without changing wheel transforms. Explicit alpha-test and force-opaque face flags are preserved.
@@ -62,7 +64,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: WebGL renderer, browser platform adapters and optional diagnostic tools.
-- Local-race limitations: one optional AI opponent, three stock cars and two tracks plus compatible added plug-in content; no replay, original progression or full rendering/audio parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Local-race limitations: one optional AI opponent, full stock catalog plus compatible added plug-in content; no replay, original progression or full rendering/audio parity yet. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.
@@ -75,6 +77,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 `./scripts/build_web.sh` runs stock integration tests after generating the bootstrap. `./scripts/test_runtime_wasm.sh` runs the same suites in Node and compares native/wasm traces. With the HTTP server running and Playwright installed:
 
 ```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_content.cjs
 python3 tests/make_plugin_fixture.py
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_packages.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_texture_mips.cjs

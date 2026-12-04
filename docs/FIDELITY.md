@@ -54,3 +54,8 @@ rendering: visual/reference comparison and adapter limitations still need review
 ## Original package path (milestone 15)
 
 Default startup now mounts original redplug data and compatible user-selected plug-ins through a checked native directory/lazy decoder. Original cached mip chains and DXT uploads are preserved, with a CPU RGBA fallback per stored level. Generated meshes/RGBA are no longer the sole content path; unchanged uncached base images still have a converted fallback. The runtime renderer metadata bridge is not a replacement for authoritative original gameplay parsers. See [REDPLUG.md](REDPLUG.md) for supported formats, resource limits, save isolation and actual loading measurements. Broader renderer/audio/reference fidelity remains unfinished.
+
+
+## Full catalog (milestone 16)
+
+The mounted directory, rather than a fixed three-car/two-track list, supplies the stock catalog. Original challenge/secret/hide flags still control original-menu visibility. All 19 car physics paths (including six-wheel and magic), 19 maps and selected weather/alternate environments are connected; graphics remain demand-loaded. Sky geometry/UVs come from the original sky source, and visual environment flags now match the original physics flags. Remaining precipitation/headlight/reflection/ambient-audio and challenge/progression gaps are explicit in [CONTENT_CATALOG.md](CONTENT_CATALOG.md), not replaced with redesigned effects.

@@ -3,10 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 # scripts/build_web.sh creates the bootstrap from the LFS game data first.
 emcmake cmake -S . -B build/wasm-check -DCMAKE_BUILD_TYPE=Release -DREDLINE_BUILD_WASM_TESTS=ON
-cmake --build build/wasm-check --parallel --target redplug_runtime_node texture_decode_node runtime_assets_node road_runtime_node vehicle_runtime_node scene_session_node ai_runtime_node track_effects_node ui_runtime_node menu_runtime_node
+cmake --build build/wasm-check --parallel --target content_runtime_node redplug_runtime_node texture_decode_node runtime_assets_node road_runtime_node vehicle_runtime_node scene_session_node ai_runtime_node track_effects_node ui_runtime_node menu_runtime_node
 node build/wasm-tests/redplug_runtime.cjs
 node build/wasm-tests/texture_decode.cjs
-for TEST in runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime; do
+for TEST in content_runtime runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime; do
   node "build/wasm-tests/${TEST}.cjs" /runtime.rlbin
 done
 python3 tests/compare_road_traces.py
