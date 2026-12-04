@@ -6,6 +6,8 @@ Original Redline sources, with a work-in-progress browser port. **The current bu
 
 **Fidelity takes priority over new features or redesign.** The original C++ font, gauges, race HUD, pause/results and escape displays now run in the browser; the redesigned HUD has been removed. The original main menu, Quick Race selection and supported Gameplay/Audio options now run by default. The external browser sidebar is hidden diagnostic tooling (F2 / Browser tools). Browser adapters should preserve original assets, layout and behavior; current rendering/audio approximations are provisional. See [the fidelity-first direction and UI source audit](docs/FIDELITY.md).
 
+For a Docker Desktop installation on the same Mac as the browser, an optional [localhost-only preview helper](docs/LOCAL_PREVIEW.md) bypasses Tailscale for game traffic without recreating containers.
+
 ## Packages and loading diagnostics
 
 The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new four-wheel cars/loop tracks join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images and broader modes remain unsupported; failures are explicit.
