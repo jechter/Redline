@@ -27,6 +27,7 @@
 #include "rendercar.h"
 #include "screen.h"
 #include "controls.h"
+#include "random.h"
 #include <map>
 #include "fileio.h"
 #include "carphysics.h"
@@ -61,6 +62,12 @@ static size_t probeDraw=SIZE_MAX;
 static float probeResult[10]={};
 static redline::FixedStepClock driveClock;
 extern int gAxisSteering,gAxisThrottleBrake;
+extern int gSystemSuspended;
+static bool backgroundLive=false;
+static tSysConfig* backgroundConfig=nullptr;static tGameInfo* backgroundInfo=nullptr;
+static int backgroundFrame=0;static PortableRandomState backgroundRandom{};
+static void stopBackground();
+extern "C" int rl_race_start_grid(const int*,int,int,int,int,int);
 static bool originalCamera=false;
 static bool driveRunning=false,drivePaused=false,driveFault=false;
 static int driveCars[kMaxPlayers]={},drivePaint[kMaxPlayers]={},selectedTrack=0;
@@ -191,16 +198,39 @@ static void renderMenuCar(){
     size_t previous=SIZE_MAX;for(const auto& t:triangles){if(previous!=t.draw){bind(items[t.draw]);previous=t.draw;}glDrawArrays(GL_TRIANGLES,t.first,3);}
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);glActiveTexture(GL_TEXTURE0);
 }
-static void render();
+// A menu has its own config/info/RNG. A replay world is installed only while
+// its renderer ticks; the original blocked menu resumes with the same globals.
+struct BackgroundScope{
+ tSysConfig* config=gConfig;tGameInfo* info=gGameInfo;int replay=gReplay,background=gBackgroundReplay,frame=gFrameCount,paused=gPaused,scene=activeScene;
+ PortableRandomState rng=PortableRandomSave();std::vector<SoundEvent> sounds=PortableSoundEvents();
+ BackgroundScope(){PortableClearSoundEvents();if(backgroundLive){gConfig=backgroundConfig;gGameInfo=backgroundInfo;gFrameCount=backgroundFrame;RandomInstall();}gPaused=0;activeScene=101;}
+ void RandomInstall(){PortableRandomRestore(backgroundRandom);gReplay=gBackgroundReplay=1;}
+ ~BackgroundScope(){PortableClearSoundEvents();for(const auto& e:sounds)PortableSoundEvent(e.reference,e.volume,e.actor);if(backgroundLive){backgroundConfig=gConfig;backgroundInfo=gGameInfo;backgroundFrame=gFrameCount;backgroundRandom=PortableRandomSave();}gConfig=config;gGameInfo=info;gReplay=replay;gBackgroundReplay=background;gFrameCount=frame;gPaused=paused;activeScene=scene;PortableRandomRestore(rng);}
+};
+static void stopBackground(){
+ if(!backgroundLive)return;{BackgroundScope scope;PortableStopVehicle();backgroundLive=false;}
+ driveRunning=drivePaused=false;driveClock.reset();lastDriveTime=0;draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
+}
+static bool startBackground(){
+ if(!PortablePrepareBackground())return false;
+ const auto info=PortablePendingReplay();auto& cars=redline::menus::Cars();int grid[kMaxPlayers*2];
+ for(int i=0;i<info.numPlayers;i++){grid[i*2]=-1;for(int n=0;n<int(cars.size());n++)if(FileGetReference(const_cast<char*>(cars[n].c_str()))==info.playerCars[i])grid[i*2]=n;grid[i*2+1]=info.playerColors[i];if(grid[i*2]<0)return false;}
+ auto* map=static_cast<tMapInfo*>(FileGetParsedDataPtr(info.map,kParserTypeMapInfoDesc,sizeof(tMapInfo)));
+ BackgroundScope scope;if(!rl_race_start_grid(grid,info.numPlayers,info.numLaps,0,bool(info.reverse)^bool(map->reverse),info.arcade))return false;
+ backgroundLive=true;PortableReplayActivate();gCameraMode=std::clamp(int(redline::menus::Preference(7)),0,2);gConfig->cameraMode=gCameraMode;PortableCameraStartReplay();gBackgroundReplay=1;originalCamera=true;backgroundLive=true;return true;
+}
+static void render(bool background=false);
 // Asyncify sleep pauses Emscripten mainLoop: this scheduler owns menu/race frames.
 static void menuYield(){render();emscripten_sleep(16);}
 static double menuClock(){return emscripten_get_now()/1000;}
 static void runMenus(void*){menusScheduled=false;try{redline::menus::Run();menusClosed=true;}catch(const std::exception& e){menuError=e.what();}}
-static void render() {
+static void render(bool background) {
     if(menusClosed)return;
-    if(redline::menus::Active()){
+    if(redline::menus::Active()&&!background){
         int w,h;emscripten_get_canvas_element_size("#canvas",&w,&h);width=std::max(w,1);height=std::max(h,1);redline::ui::Resize(width,height);
-        glViewport(0,0,width,height);glDepthMask(GL_TRUE);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        bool show=redline::menus::Preference(10)!=0&&PortableBackgroundAvailable()&&redline::menus::Pending().kind!=1&&redline::menus::Pending().kind!=3;
+        if(show){try{if(!backgroundLive)show=startBackground();if(show){BackgroundScope scope;drivePaused=gSystemSuspended!=0;if(drivePaused){driveClock.suspend();lastDriveTime=0;}render(true);}}catch(const std::exception& e){runtimeError=e.what();stopBackground();PortableClearBackground();show=false;}}
+        if(!show){driveClock.suspend();lastDriveTime=0;glViewport(0,0,width,height);glDepthMask(GL_TRUE);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);}
         originalUI.render(textures,white,renderMenuCar);++frames;return;
     }
     if(driveRunning){
@@ -352,11 +382,11 @@ static void render() {
     renderStats[2]=unsigned(transparent.size());renderStats[4]=unsigned(prepared.size());
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);glActiveTexture(GL_TEXTURE0);
     if(activeScene==101&&vehicle){weatherLights.sprites(view,projection,eye,particleTextures,textures);renderParticles(view,projection,eye);float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};weatherLights.overlays(identity,projection,particleTextures,textures);}
-    if(activeScene==101&&vehicle){
+    if(activeScene==101&&vehicle&&!background){
         try{redline::ui::BeginFrame(width,height,emscripten_get_now()/1000);redline::ui::Render();originalUI.render(textures,white);}
         catch(const std::exception& e){drivePaused=gPaused=true;driveFault=true;runtimeError=e.what();}
     }
-    glDepthMask(GL_TRUE);++frames;
+    glDepthMask(GL_TRUE);if(!background)++frames;
 }
 extern "C" {
 int rl_mesh(const float* vertices,int count);
@@ -415,6 +445,7 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_race_start_grid(const int* grid,int count,int laps,int demo,int reverse,int mode=0){
+    if(backgroundLive)stopBackground();
     const auto& names=redline::menus::Cars();
     if(!grid||count<1||count>kMaxPlayers||reverse<0||reverse>1||mode<0||mode>3){runtimeError="Invalid race grid";return 0;}
     for(int i=0;i<count;i++){int car=grid[i*2],color=grid[i*2+1];if(car<0||car>=int(names.size())||color<0){runtimeError="Invalid grid car";return 0;}auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[car].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));if(color>=std::max(c->numColors,1)){runtimeError="Invalid grid paint";return 0;}}
@@ -447,7 +478,8 @@ EMSCRIPTEN_KEEPALIVE int rl_ghost_import(const uint8_t* p,int n){try{return n>0&
 EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){return rl_race_start_direction(car,laps,opponent,demo,0);}
 EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){return rl_race_start(car,laps,-1,0);}
 EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
-    redline::menus::CaptureRace();driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
+    if(backgroundLive){stopBackground();return;}
+    redline::menus::CaptureRace();PortableRememberBackground();driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
 }
 EMSCRIPTEN_KEEPALIVE int rl_select_track(int track){
@@ -505,6 +537,11 @@ EMSCRIPTEN_KEEPALIVE void rl_tracks_enable(int enabled){PortableTracksEnable(ena
 EMSCRIPTEN_KEEPALIVE int rl_skid_count(){return int(PortableTracks().size());}
 EMSCRIPTEN_KEEPALIVE int rl_shadow_count(){return activeScene==101&&driveRunning?int(groundEffects.shadowCount):0;}
 EMSCRIPTEN_KEEPALIVE int rl_skid_draw_count(){return activeScene==101&&driveRunning?int(groundEffects.trackCount):0;}
+EMSCRIPTEN_KEEPALIVE void rl_background_stop(){stopBackground();}
+EMSCRIPTEN_KEEPALIVE unsigned rl_menu_rng_fingerprint(){auto s=PortableRandomSave();unsigned h=s.index;for(auto v:s.words)h=(h^v)*16777619u;return h;}
+EMSCRIPTEN_KEEPALIVE int rl_background_active(){return backgroundLive;}
+EMSCRIPTEN_KEEPALIVE int rl_background_frame(){return backgroundFrame;}
+EMSCRIPTEN_KEEPALIVE int rl_background_length(){return PortableBackgroundFrames();}
 EMSCRIPTEN_KEEPALIVE int rl_menu_open(){if(redline::menus::Running()||menusScheduled)return 0;menusClosed=false;menusScheduled=true;menuError.clear();redline::menus::SetYield(menuYield);redline::menus::SetClock(menuClock);if(!menusInitialized){redline::menus::Init();menusInitialized=true;}emscripten_async_call(runMenus,nullptr,0);return 1;}
 EMSCRIPTEN_KEEPALIVE int rl_menu_status(){return !menuError.empty()?-1:redline::menus::InRace()?2:(redline::menus::Running()||menusScheduled)?1:0;}
 EMSCRIPTEN_KEEPALIVE const char* rl_menu_error(){return menuError.c_str();}
@@ -656,7 +693,7 @@ color=vec4(rgb,phase==2?c.a:1.0);})";
     for(auto& face:triangles)for(int i:face){auto p=points[i];float v[]={p.x,p.y,p.z,0,1,0,0,0,0,0};pin.insert(pin.end(),v,v+10);}
     int mesh=rl_mesh(pin.data(),int(pin.size()/10));float transform[]={0,0,0,0,0,0,1,1,1};
     rl_draw(mesh,0,int(pin.size()/10),-1,-1,16777216|2048|1,-2,transform);probeDraw=draws.size()-1;
-    emscripten_set_main_loop(render,0,false);return 1;
+    emscripten_set_main_loop([](){render();},0,false);return 1;
 }
 EMSCRIPTEN_KEEPALIVE const double* rl_texture_load_stats(){return textureLoadStats;}
 EMSCRIPTEN_KEEPALIVE int rl_texture_asset(int ref,int forceRGBA){

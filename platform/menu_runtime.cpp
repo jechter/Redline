@@ -17,6 +17,7 @@
 #include "gamemem.h"
 #include "challenges.h"
 #include "renderframe.h"
+#include "screen.h"
 #include "replay_runtime.h"
 #include "gameframe.h"
 #include <algorithm>
@@ -87,8 +88,9 @@ void ConfigureMenu(tInterfaceMenuDescribtion* menu){
     if(name.empty()&&menu->numItems>=7){disable(2);if(cars.size()<19||maps.size()<19||environments.size()<4)disable(3);menu->easterEggEnable=false;}
 
     if(name=="Select Map"&&environments.size()==1)disable(3); // Only Daylight has renderer/race coverage.
-    if(name=="Options")for(int i:{2,3,4})disable(i);
+    if(name=="Options")for(int i:{2,3})disable(i);
     if(name=="Gameplay Options")for(int i:{4,5,6})disable(i);
+    if(name=="Video Options")for(int i=0;i<9;i++)disable(i);
     if(name=="Audio Options")for(int i:{2,3,4})disable(i);
 
 }
@@ -103,7 +105,7 @@ void Init(){
     const char* codes[]={"ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space","ShiftLeft","KeyE","KeyZ","KeyL","KeyX","Backslash","KeyC","KeyP","Escape","KeyB","Digit1","Digit2","Digit3","Digit4","Digit5","KeyV","","","","Comma","Period"};
     const int pads[]={-1,-1,-1,-1,0,1,5,4,3,2,-1,8,9,-1,11,-1,-1,-1,-1,-1,10,-1,-1,-1,14,15};
     for(int i=0;i<kInputNumControls;i++)SetBinding(i,int(keyHash(codes[i])),!std::strncmp(codes[i],"Key",3)?codes[i]+3:!std::strncmp(codes[i],"Digit",5)?codes[i]+5:codes[i],pads[i]);
-    config.noGhost=0;config.showReplays=0;config.registerLapTimes=0;config.automatic=1;config.arcade=0;config.numEnemies=std::clamp(config.numEnemies,0,5);config.allowHugeGames=0;
+    config.noGhost=0;config.showReplays=1;config.registerLapTimes=0;config.automatic=1;config.arcade=0;config.numEnemies=std::clamp(config.numEnemies,0,5);config.allowHugeGames=0;
     config.lastEnv=FileGetReference("daylight.env");config.lastCar=FileGetReference("mini.car");config.lastRoad=FileGetReference("city2.mapinfo");config.lastColor=0;config.lastLaps=3;
     for(int i=0;i<11;i++){config.opponentCars[i]=FileGetReference("mini.car");config.opponentColors[i]=0;}
     gConfig=&config;InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;ui::ClearHeld();input.clear();TextLoadFont(FileGetReference("test.font"));
@@ -114,8 +116,8 @@ void PreviewCar(int reference,float time,int color){
     if(!loadedCars.count({car,color})){request.kind=2;request.car=car;request.color=color;waitRequest();loadedCars.insert({car,color});auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(reference,kParserTypeCarDesc,sizeof(tCarDefinition)));c->colorLoaded[color]=true;}
     title="Select Car";ui::Preview(car,color,time);
 }
-float Preference(int index){switch(index){case 0:return config.metricUnits;case 1:return config.hudTransparency;case 2:return config.guideSigns;case 3:return config.soundVolume;case 4:return config.interfaceSounds;case 5:return !config.noGhost;case 6:return config.automatic;case 7:return config.cameraMode;case 8:return config.allowHugeGames;case 9:return config.arcade;default:return 0;}}
-void Preference(int index,float value){if(!std::isfinite(value))return;switch(index){case 0:config.metricUnits=value!=0;break;case 1:config.hudTransparency=std::clamp(value,0.f,.8f);break;case 2:config.guideSigns=value!=0;break;case 3:config.soundVolume=std::clamp(value,0.f,1.f);break;case 4:config.interfaceSounds=value!=0;break;case 5:config.noGhost=value==0;break;case 6:config.automatic=value!=0;break;case 7:config.cameraMode=std::clamp(int(value),0,2);break;case 8:config.allowHugeGames=value!=0;break;case 9:config.arcade=std::clamp(int(value),0,3);break;}}
+float Preference(int index){switch(index){case 0:return config.metricUnits;case 1:return config.hudTransparency;case 2:return config.guideSigns;case 3:return config.soundVolume;case 4:return config.interfaceSounds;case 5:return !config.noGhost;case 6:return config.automatic;case 7:return config.cameraMode;case 8:return config.allowHugeGames;case 9:return config.arcade;case 10:return config.showReplays;default:return 0;}}
+void Preference(int index,float value){if(!std::isfinite(value))return;switch(index){case 0:config.metricUnits=value!=0;break;case 1:config.hudTransparency=std::clamp(value,0.f,.8f);break;case 2:config.guideSigns=value!=0;break;case 3:config.soundVolume=std::clamp(value,0.f,1.f);break;case 4:config.interfaceSounds=value!=0;break;case 5:config.noGhost=value==0;break;case 6:config.automatic=value!=0;break;case 7:config.cameraMode=std::clamp(int(value),0,2);break;case 8:config.allowHugeGames=value!=0;break;case 9:config.arcade=std::clamp(int(value),0,3);break;case 10:config.showReplays=value!=0;break;}}
 void ApplyRaceOptions(){if(!gConfig)return;gLocalRecord=raceLocalRecord;gGameInfo->maxTime=raceInfo.maxTime;gGameInfo->silverTime=raceInfo.maxTime>0?raceInfo.silverTime:0;gGameInfo->goldTime=raceInfo.maxTime>0?raceInfo.goldTime:0;gConfig->automatic=config.automatic;gConfig->cameraMode=config.cameraMode;gCameraMode=config.cameraMode;gConfig->noGhost=config.noGhost;gConfig->metricUnits=config.metricUnits;gConfig->hudTransparency=config.hudTransparency;gConfig->guideSigns=config.guideSigns;}
 }
 int gSystemSuspended=0,gReggieConnected=0;
@@ -144,7 +146,11 @@ int WriteOutFile(int,void*,int){return 1;} // Explicit menu preference snapshot 
 void DirectJoinGame(char*){redline::menus::unavailable();}
 void InterfaceMultiplayerLobby(){redline::menus::unavailable();}
 int TrackerConnect(){return 0;}
-void InterfaceVideoOptions(){redline::menus::unavailable();}
+tVideoMode gVideoModes[]={{600,800,60}};int gVideoNumModes=1;
+int ScreenNoWindow(){return 1;}
+int ScreenSupportsAnisotropicFiltering(){return 0;}
+void InitGL(){redline::menus::unavailable();}
+void TexturesUnloadAll(){redline::menus::unavailable();}
 
 void InterfaceAnalogueControlOptions(){redline::menus::unavailable();}
 void InterfaceTauntOptions(){redline::menus::unavailable();}

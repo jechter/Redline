@@ -547,3 +547,10 @@ Sanitized CTest 28/28 and focused browser grid/menu/input/UI/ghost checks pass. 
 The other original gameplay choices are enabled for Quick Race and Time Trial. Selected mode reaches the original config/game state before physics starts, without changes to force equations or mode algorithms. Mode-qualified local PBs preserve legacy Simulation keys; original ghost headers, import setup checks and playback/loop initialization retain the recorded mode. Original challenge setup remains authoritative. Last mode selection persists with backwards-compatible menu preferences.
 
 Sanitized CTest 29/29, stock native/wasm four-mode human/multi-AI and six-wheel/magic motion, mode-qualified ghost/recording checks, profile scoping and focused original browser flows/legacy regressions pass. See [GAMEPLAY_MODES.md](GAMEPLAY_MODES.md).
+
+
+## Milestone 24 — recorded races behind original menus
+
+Original menu backgrounds now play the just-recorded race, including its AI grid, moving solids, setup and gameplay mode; Time Trial retains its best-recording flow. The original Video background-replay toggle is enabled and persisted, with unsupported display options still disabled. Original replay camera selection probabilities/durations and camera transforms drive automatic background shots. Capture is bounded and replay-only, not replacement AI or a new persistent replay library. Menu config/info/frame/RNG and UI are isolated from background stepping; focus/toggle/new-world lifecycle and fallback are checked.
+
+Sanitized CTest 30/30, native/wasm controlled multi-car recorded-motion/RNG checks and focused browser background/menu/ghost/mode/UI regressions pass. See [MENU_REPLAYS.md](MENU_REPLAYS.md).

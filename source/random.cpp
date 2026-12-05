@@ -16,6 +16,7 @@
 
 #ifdef REDLINE_PORTABLE
 #include <cstdint>
+#include "random.h"
 using tRandomWord=std::uint32_t;
 #else
 using tRandomWord=unsigned long;
@@ -63,6 +64,8 @@ double genrand()
 
 
 #ifdef REDLINE_PORTABLE
+PortableRandomState PortableRandomSave(){PortableRandomState s{};for(int i=0;i<N;i++)s.words[i]=x[i];s.index=randomIndex;return s;}
+void PortableRandomRestore(const PortableRandomState& s){for(int i=0;i<N;i++)x[i]=s.words[i];randomIndex=s.index;}
 void RandomSeed(std::uint32_t seed){
     // Explicit, platform-independent seed expansion; TT800 itself is unchanged.
     for(int i=0;i<N;i++){seed=1664525u*seed+1013904223u;x[i]=seed;}

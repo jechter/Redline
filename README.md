@@ -12,6 +12,8 @@ Original rain/snow, lightning, layered stencil headlights and light sprites are 
 
 See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
 
+After a race, its recording now plays behind the original menus, with automatic camera views. Toggle it in **Options → Video → Play Background Replays**. [Background replay scope and checks](docs/MENU_REPLAYS.md).
+
 All four original gameplay choices—**Simulation, Arcade, Turbo Arcade and Strict**—are enabled in Quick Race and Time Trial. [Mode behavior, separate records and ghost compatibility](docs/GAMEPLAY_MODES.md).
 
 Multiple opponents are enabled through the original menus: **five AI normally, eleven with Gameplay Options → Allow big races**. See [AI grid details and verification](docs/AI_GRID.md).
@@ -76,7 +78,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: WebGL renderer, browser platform adapters and optional diagnostic tools.
-- Local-race limitations: up to eleven optional AI opponents, full stock catalog plus compatible added plug-in content; no multiplayer, automatic replay cameras or full rendering/audio parity yet; original challenge progression is browser-local. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Local-race limitations: up to eleven optional AI opponents, full stock catalog plus compatible added plug-in content; no multiplayer or full rendering/audio parity yet; background replay cameras are connected, while broader playback/camera polish remains separate; original challenge progression is browser-local. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.
@@ -94,6 +96,7 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_inputs.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_driver.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_grid.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_gameplay.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_background.cjs
 # Generate the controlled ghost fixture before browser_ghosts.cjs:
 mkdir -p build/proof
 build/native/replay_runtime_test data.redplug build/proof/fixture-personal-ghost.redlog

@@ -83,3 +83,6 @@ integration are **not** restored; playback currently uses the existing chase/orb
 camera. Recorded camera tails are accepted but not used to invent camera behavior.
 Original-format export has not been roundtrip-validated in the Mac executable.
 Multiplayer remains deferred. No proprietary SDK code, headers or binaries are used.
+
+
+**Milestone 24 update:** Actual last-race recordings now play behind original menus, including multiple cars and original automatic background-camera policy. This is bounded in-memory capture, not general multi-car disk-log import/export. See [MENU_REPLAYS.md](MENU_REPLAYS.md).

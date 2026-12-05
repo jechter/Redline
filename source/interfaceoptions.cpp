@@ -414,6 +414,8 @@ void InterfaceAnalogueControlOptions()
 	InterfaceDisposeMenu(&menu);
 }
 
+#endif // legacy HID/taunt options
+
 enum{
 	kVideoOptionScreenSize,
 	kVideoOptionFullscreen,
@@ -628,7 +630,6 @@ void InterfaceVideoOptions()
 	InterfaceDisposeMenu(&menu);
 }
 
-#endif
 enum{
 	kGameplayOptionsMetric,
 	kGameplayOptionsAutomatic,

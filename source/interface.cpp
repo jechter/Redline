@@ -4,6 +4,7 @@
 #ifdef REDLINE_PORTABLE_UI
 #include "../platform/ui_gl.h"
 #include "../platform/menu_runtime.h"
+#include "../platform/replay_runtime.h"
 #include <cmath>
 #else
 #include <OpenGL/gl.h>
@@ -201,6 +202,10 @@ void InterfaceDisplayRegisterName(void *userData,int selection)
 #define kTopSize 0.141
 void InterfaceRenderReplay(void *userData,int selection,void *menu)
 {
+    bool showReplay=gConfig->showReplays;
+#ifdef REDLINE_PORTABLE_UI
+    showReplay=showReplay&&PortableBackgroundAvailable();
+#endif
 	float *t,v=0;
 	static int inited=false;
 	if(userData)
@@ -209,7 +214,7 @@ void InterfaceRenderReplay(void *userData,int selection,void *menu)
 		t=&v;
 	
 #ifndef REDLINE_PORTABLE_UI
-	if(gConfig->showReplays)//&&0)
+	if(showReplay)//&&0)
 	{
 		gBackgroundReplay=true;	
 		if(!inited)
@@ -278,7 +283,7 @@ void InterfaceRenderReplay(void *userData,int selection,void *menu)
 	
 	if(menu)
 	{
-		if(((tInterfaceMenuDescribtion*)menu)->background!=kFileErr||!gConfig->showReplays)
+		if(((tInterfaceMenuDescribtion*)menu)->background!=kFileErr||!showReplay)
 		{
 			if(((tInterfaceMenuDescribtion*)menu)->background!=kFileErr)
 				TexturesSelectTex(((tInterfaceMenuDescribtion*)menu)->background);
@@ -288,7 +293,7 @@ void InterfaceRenderReplay(void *userData,int selection,void *menu)
 			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
 			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
 			
-			if(!gConfig->showReplays)
+			if(!showReplay)
 				glDisable(GL_BLEND);
 
 			glBegin(GL_TRIANGLE_STRIP);								
@@ -347,7 +352,7 @@ void InterfaceRenderReplay(void *userData,int selection,void *menu)
 		glEnable(GL_TEXTURE_2D);
 
 	}
-	else if(!gConfig->showReplays)
+	else if(!showReplay)
 	{
 		glDisable(GL_BLEND);
 		TexturesSelectTex(FileGetReference("background.tif"));

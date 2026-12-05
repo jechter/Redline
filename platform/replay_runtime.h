@@ -10,6 +10,7 @@ void PortableReplayActivate();
 bool PortableReplayActive();
 void PortableReplaySession();void PortableReplayStop();
 void PortableReplayPackets();bool PortableReplayEnded();void PortableReplayLoop();
+void PortableSceneRecordFrame();bool PortableRememberBackground();bool PortableBackgroundAvailable();bool PortablePrepareBackground();int PortableBackgroundFrames();void PortableClearBackground();
 void PortableRecordFrame();void PortableGhostMotion();void PortableGhostUpdate();
 tGameEntity* PortableGhost();
 void PortableClearGhost();

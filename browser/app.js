@@ -310,7 +310,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=modes23',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=background24',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -458,7 +458,7 @@ function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selec
   menuSession=true;try{const raw=localStorage.getItem(progressKey);if(raw){const p=JSON.parse(raw);if(p.version!==1||p.source!==scene.source_sha256||!Array.isArray(p.data)||p.data.length!==33||p.data.some(x=>!Number.isInteger(x)||x<-2147483648||x>2147483647)||!withBytes(new Int32Array(p.data).buffer,ptr=>runtime._rl_menu_restore_progress(ptr,33)))throw new Error('Unsupported/corrupt progress');}}catch{progressWritable=false;}
   document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
     const raw=localStorage.getItem(menuPrefsKey);
-    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6&&p.values.length!==8&&p.values.length!==9&&p.values.length!==10)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
+    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6&&p.values.length!==8&&p.values.length!==9&&p.values.length!==10&&p.values.length!==11)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
   }catch{menuPrefsWritable=false;}
 
 }}
@@ -471,7 +471,7 @@ async function menuTick(){
   const p=runtime._rl_menu_input_trace()/4,t=Array.from(runtime.HEAP32.subarray(p,p+7));
   $('inputDebug').textContent=`Menu: ${runtime.UTF8ToString(runtime._rl_menu_title())} (status ${status})\nKeys queued/read: ${t[0]}/${t[1]}; pending: ${t[6]}; last queued/read: ${t[4]}/${t[5]}\nFlushes: ${t[2]}; focus changes: ${t[3]}; focused: ${document.hasFocus()}\n${inputEvents.join('\n')}`;
  }
- const values=Array.from({length:10},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
+ const values=Array.from({length:11},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
  const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem(menuPrefsKey,encoded);}catch{menuPrefsWritable=false;}}
  if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+11));if(!q[0]||q[1]===menuLastRequest)return;
  // Acknowledgement is consumed only when the suspended C++ loop resumes.
@@ -481,7 +481,7 @@ async function menuTick(){
   if(q[0]===4)await new Promise(resolve=>{bindingCapture={action:q[2],resolve};});
   else if(q[0]===2)await ensurePaint(q[2],q[3]);
   else if(q[0]===1||q[0]===3){
-   menuReplay=q[0]===3;$('gameMode').value=String(q[10]);
+   runtime._rl_background_stop();menuReplay=q[0]===3;$('gameMode').value=String(q[10]);
    if(!menuReplay){const p=runtime._rl_menu_grid()/4;menuGrid=Array.from({length:runtime.HEAP32[p]},(_,i)=>[runtime.HEAP32[p+1+i*2],runtime.HEAP32[p+2+i*2]]);}else menuGrid=null;
    await ensureTrack(q[6]);await ensureEnvironment(q[6],q[9]);if(!runtime._rl_environment_select(q[9]))throw new Error('Menu weather unavailable');await ensurePaint(q[2],q[3]);if(q[4]>=0)await ensurePaint(q[4],q[5]);
    const spans=runtime._rl_select_track(q[6]);if(spans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));track=q[6];scene.track=scene.tracks[track];$('track').value=String(track);trackProbe(spans);

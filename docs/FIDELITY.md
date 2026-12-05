@@ -98,3 +98,8 @@ Ghost rendering no longer shares an identity with live slot two, and local PB me
 ## Original non-Simulation gameplay modes (milestone 23)
 
 Arcade, Turbo Arcade and Strict no longer have an adapter-level menu/runtime ban. The original simplified human physics and Turbo controls/engine changes, or Strict's original Simulation/collision path, are selected through the original game-mode field before initialization. No substitute force model or speed multiplier was added. Original AI and fixed 75 Hz timing remain unchanged. Local timing/ghost scopes include mode; Simulation saves retain their old identity, and replay headers/loops preserve non-Simulation modes. Rendering parity and cross-platform lockstep remain separate limitations. See [GAMEPLAY_MODES.md](GAMEPLAY_MODES.md).
+
+
+## Recorded menu backgrounds (milestone 24)
+
+The original `showReplays`/menu layering path is active after a recorded session, rather than a static-only fallback or freshly run AI. Captured quantized motion includes all live cars and moving solids, with original replay stepping and role-dependent physics. Background camera selection follows the original policy using an isolated cosmetic stream. Native menu world/RNG state is restored after background work, and original menu sounds/UI remain separate from replay audio/HUD. Reload/startup attract selection and general multi-car disk replay interchange remain outside this milestone. See [MENU_REPLAYS.md](MENU_REPLAYS.md).

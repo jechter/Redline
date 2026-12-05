@@ -177,7 +177,7 @@ void PortableVehicleTick(){
     }
     if(state->finished&&state->numPlayers==1)return;
     // Same ordering as GameFrame; original dispatch includes solid scenery.
-    PortableGhostMotion();MotionFrame();CollisionFrame();LapCheck();PortableRecordFrame();ControlEntities();PhysicsFrame();ParticlesProcess();PortableGhostUpdate();PortableCameraTick();state->pulses=0;
+    PortableGhostMotion();MotionFrame();CollisionFrame();LapCheck();PortableRecordFrame();PortableSceneRecordFrame();ControlEntities();PhysicsFrame();ParticlesProcess();PortableGhostUpdate();PortableCameraTick();state->pulses=0;
     finiteState();++gFrameCount;PortableWeatherTick();
     const bool finished=static_cast<tCarPhysics*>(state->drivers[0]->physics)->finishTime>0;
     if(finished&&!state->finished){PortableClearControlInput();PortableWeatherReset(0);}
@@ -215,7 +215,7 @@ VehicleRaceStats PortableVehicleRace(int player){
 
 int PortableRecordLapFrames(int lap){
     auto* e=PortableVehicle();
-    if(!e||!gGameInfo||gReplay||gDisqualified||e->controlType!=kControlTypeUserInput)return 0;
+    if(!e||!gGameInfo||gReplay||PortableReplayActive()||gDisqualified||e->controlType!=kControlTypeUserInput)return 0;
     auto& p=*static_cast<tCarPhysics*>(e->physics);
     if(gGameInfo->numLaps==-1)return lap==p.lapCount-1?gLastLapTime:0;
     if(gGameInfo->maxTime>0)return 0;
