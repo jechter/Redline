@@ -33,8 +33,13 @@
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; std::vector<tVector3> triangleCenters; };
+// Negative car parts: -1 body, -2 original driver, -3 animated arms, -4 steering wheel.
 struct Draw { int mesh, first, count, texture, light, flags, scene; int lightRef=-1,lightFlags=0; int part=-1,mapObject=-1,actor=-1,track=-1,envFlags=0;bool raceOnly=false; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
+extern "C" int rl_mesh(const float* vertices,int count);
+static int driverArmMeshes[2]={-1,-1},driverArmTexture=-1;
+static bool driverEnabled=true;
+static unsigned driverStats[2]={};
 static std::vector<GLuint> textures;
 static double textureLoadStats[5]{}; // compressed levels, RGBA levels, CPU decode ms, GL submission ms, submitted bytes
 static std::vector<Draw> draws;
@@ -134,6 +139,19 @@ static WeatherLightsRenderer weatherLights;
 static OriginalUIRenderer originalUI;
 static GroundEffectsRenderer groundEffects;
 static bool shadowsEnabled=true,lightingEnabled=true;
+static void updateDriverArms(){
+ for(auto& d:draws)if(d.actor>=0&&d.actor<2&&d.part==-3){
+  auto* actor=PortableRaceCar(d.actor);if(!actor)continue;
+  const auto vertices=CarDriverArmMesh(actor);d.count=int(vertices.size()/10);
+  glBindBuffer(GL_ARRAY_BUFFER,meshes[d.mesh].vbo);glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(float),vertices.data(),GL_STREAM_DRAW);
+ }
+}
+static void addDriverArms(int actor){
+ const auto vertices=CarDriverArmMesh(PortableRaceCar(actor));if(vertices.empty())return;
+ if(driverArmMeshes[actor]<0)driverArmMeshes[actor]=rl_mesh(vertices.data(),int(vertices.size()/10));
+ if(driverArmTexture<0){GLuint tex;glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);const unsigned char pixel[]={26,26,26,255};glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,pixel);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);driverArmTexture=int(textures.size());textures.push_back(tex);}
+ Draw d{};d.mesh=driverArmMeshes[actor];d.count=int(vertices.size()/10);d.texture=driverArmTexture;d.light=-1;d.actor=actor;d.part=-3;d.scene=paintScene(driveCars[actor],drivePaint[actor]);d.raceOnly=true;MatrixIdentity(d.model);MatrixIdentity(d.normal);draws.push_back(d);
+}
 static void renderMenuCar(){
     const auto& frame=redline::ui::DrawFrame();int car=frame.car;if(car<0)return;
     const auto& names=redline::menus::Cars();
@@ -228,10 +246,16 @@ static void render() {
     static std::vector<PreparedDraw> prepared;prepared.clear();
     static std::vector<redline::TransparentTriangle> transparent;transparent.clear();
     std::fill(renderStats,renderStats+5,0u);
+    driverStats[0]=driverStats[1]=0;if(activeScene==101)updateDriverArms();
     // Resolve every world/actor transform once; the same matrices feed all passes.
     for(const auto& d:draws){
         auto* actor=activeScene==101&&d.actor>=0?(d.actor==2?PortableGhost():PortableRaceCar(d.actor)):nullptr;
         bool moving=actor!=nullptr;
+        if(d.part==-4&&d.actor==2)continue;
+        if(d.part==-2||d.part==-3){
+            if(!driverEnabled||!actor||d.actor==2||actor->controlType==kControlTypeNone)continue;
+            if(originalCamera&&gCameraMode==kCameraCockpit&&d.actor==gReplayViewedEntityID)continue;
+        }
         bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
         bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
         if(d.scene==100&&d.envFlags&&gEnvironment&&!(d.envFlags&gEnvironment->envFlags))continue;
@@ -240,7 +264,13 @@ static void render() {
         PreparedDraw item{};item.source=&d;
         tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
         if(moving){
-            if(d.part>=0){
+            if(d.part==-4){
+                const auto& p=*static_cast<tCarPhysics*>(actor->physics);tMatrix3 orientation;MatrixIdentity(orientation);
+                MatrixScale(orientation,p.car.steeringWheelRadius,p.car.steeringWheelRadius,p.car.steeringWheelRadius);
+                MatrixRotZ(orientation,-p.car.steeringWheelTurns*float(PI)*p.steering);MatrixRotX(orientation,p.car.steeringWheelAngle*float(PI)/180);
+                MatrixMult(orientation,actor->dir,orientation);MatrixIdentity(model);MatrixMult(model,orientation,model);MatrixTranslateVector(model,p.car.steeringWheelPos*actor->dir+actor->pos);
+                MatrixCopy(orientation,normals);
+            }else if(d.part>=0){
                 const auto& p=*static_cast<tCarPhysics*>(actor->physics);int i=d.part;
                 const auto& wheel=p.car.wheels[i];const auto& state=p.wheels[i];
                 float sign=wheel.pos.x<0?-1.f:1.f;tMatrix3 orientation;MatrixIdentity(orientation);
@@ -262,7 +292,7 @@ static void render() {
             }
         }
         std::memcpy(item.model,model,sizeof(model));std::memcpy(item.normals,normals,sizeof(normals));
-        prepared.push_back(item);
+        prepared.push_back(item);if(d.part==-2)driverStats[0]++;if(d.part==-3)driverStats[1]+=d.count;
         if(d.actor==2||redline::UsesAlpha(d.flags))for(int first=d.first;first<d.first+d.count;first+=3){
             const auto& c=meshes[d.mesh].triangleCenters[first/3];
             float x=c.x*model[0][0]+c.y*model[1][0]+c.z*model[2][0]+model[3][0];
@@ -365,6 +395,8 @@ EMSCRIPTEN_KEEPALIVE int rl_environment_surfaces(){return gEnvironment?gEnvironm
 EMSCRIPTEN_KEEPALIVE int rl_visible_track_draw_count(){return int(std::count_if(draws.begin(),draws.end(),[](const Draw& d){return d.scene==100&&d.track==selectedTrack&&(!d.envFlags||(gEnvironment&&(d.envFlags&gEnvironment->envFlags)));}));}
 EMSCRIPTEN_KEEPALIVE const int* rl_weather_stats(){static int out[8];const auto& p=PortableParticles();out[0]=int(std::count_if(p.begin(),p.end(),[](const auto& p){return p.environmental;}));out[1]=int(PortableScreenParticles().size());out[2]=PortableLightning();out[3]=weatherLights.cones;out[4]=weatherLights.dots;out[5]=weatherLights.reflections;out[6]=weatherLights.screenDrops;out[7]=gFrameCount;return out;}
 EMSCRIPTEN_KEEPALIVE void rl_headlights_enable(int on){weatherLights.enabled=on!=0;}
+EMSCRIPTEN_KEEPALIVE void rl_driver_enable(int on){driverEnabled=on!=0;}
+EMSCRIPTEN_KEEPALIVE const unsigned* rl_driver_stats(){return driverStats;}
 EMSCRIPTEN_KEEPALIVE int rl_environment_flags(){return gEnvironment?gEnvironment->envFlags:0;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_env_flags(int flags){if(!draws.empty())draws.back().envFlags=flags;}
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_race_only(int on){if(!draws.empty())draws.back().raceOnly=on!=0;}
@@ -378,7 +410,7 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
     if(car<0||car>=int(names.size()))return -1;
     try{
         auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[car].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));
-        switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);default:return -1;}
+        switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);case 4:return float(c->noDriverModel);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,int demo,int reverse){
@@ -395,6 +427,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,i
         for(int actor=0;actor<PortablePlayerCount();actor++)for(size_t i=0;i<originals;i++)if(draws[i].scene==paintScene(driveCars[actor],drivePaint[actor])){
             Draw instance=draws[i];instance.actor=actor;draws.push_back(instance);
         }
+        for(int actor=0;actor<PortablePlayerCount();actor++)addDriverArms(actor);
         if(laps==-1)for(size_t i=0;i<originals;i++)if(draws[i].scene==paintScene(car,drivePaint[0])){Draw instance=draws[i];instance.actor=2;draws.push_back(instance);}
         driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;
     }catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}
@@ -531,7 +564,7 @@ EMSCRIPTEN_KEEPALIVE const float* rl_race_state(){
     std::copy(v,v+21,raceResult);return raceResult;
 }
 EMSCRIPTEN_KEEPALIVE void rl_last_draw_map(int index){if(!draws.empty())draws.back().mapObject=index;}
-EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-1&&part<kMaxWheels)draws.back().part=part;}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_part(int part){if(!draws.empty()&&part>=-4&&part<kMaxWheels)draws.back().part=part;}
 EMSCRIPTEN_KEEPALIVE int rl_open_road_world(){
     try{PortableOpenRoadWorld(trackNames[selectedTrack].c_str(),redline::menus::Environments()[selectedEnvironment].c_str());runtimeError.clear();return PortableRoadSegmentCount();}
     catch(const std::exception& e){runtimeError=e.what();return -1;}

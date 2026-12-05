@@ -402,6 +402,14 @@
         const w = records[i], pos = vec(w['wheels.pos']), radius = number(w['wheels.radius']);
         objects.push({...this.instance(text(w['wheels.model']), pos, [0, pos[0]>0?180:0,0], [number(w['wheels.width']),radius,radius], Number(w['wheels.texture']||0)), part:i});
       }
+      const steeringRadius=Number(f.steeringWheelRadius||0);
+      if(steeringRadius){
+        const key='steering-wheel:'+this.resolve(name),data=[];
+        for(const [x,y,u,v] of [[-1,-1,0,1],[-1,1,0,0],[1,-1,1,1],[-1,1,0,0],[1,-1,1,1],[1,1,1,0]])data.push(x,y,0,0,0,1,u,v,0,0);
+        this.scene.meshes[key]={data:new Float32Array(data).buffer,name:'original steering wheel',groups:[{start:0,count:6,texture:this.texture(text(f.steeringWheelTexture)),light:-1,flags:1|2|64}]};
+        objects.push({mesh:key,pos:vec(f.steeringWheelPos),rotation:[Number(f.steeringWheelAngle||0),0,0],scale:[steeringRadius,steeringRadius,steeringRadius],part:-4});
+      }
+      if(Number(f.noDriverModel||0)===0)objects.push({...this.instance('driver.mdl',vec(f.driverPos)),part:-2,raceOnly:true});
       return objects;
     }
     prepareCar(index, color = 0) {

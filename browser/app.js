@@ -305,7 +305,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=inputs20',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=driver21',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -394,7 +394,7 @@ requestAnimationFrame(animate);
           if(!runtime._rl_draw(meshIds.get(obj.mesh),group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
           if(group.lightSource)runtime._rl_last_draw_light_ref(packageBridge.ref(group.lightSource),group.lightFlags||0);
           runtime._rl_last_draw_track(map);runtime._rl_last_draw_map(obj.mapObject??-1);
-          runtime._rl_last_draw_part(obj.part??((id<scene.cars.length||carParts)&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1));runtime._rl_last_draw_env_flags(obj.envFlags||0);
+          runtime._rl_last_draw_race_only(obj.raceOnly?1:0);runtime._rl_last_draw_part(obj.part??((id<scene.cars.length||carParts)&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1));runtime._rl_last_draw_env_flags(obj.envFlags||0);
         }
       });
     }loadProfile.add('scene instance registration',performance.now()-started);

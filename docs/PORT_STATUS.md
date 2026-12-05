@@ -528,3 +528,8 @@ Original stock challenge logs now decode and play through replay-aware physics, 
 Original full throttle/kickdown, manual transmission/clutch and neutral/reverse shifting, horn/indicators, camera/look-back/replay-view controls are connected. Standard gamepads provide independent pedals and original menu navigation; original Controls rebinding and Gameplay transmission/default-camera preferences now persist locally. Camera calculation uses isolated state/RNG and a local road index; a portable-only matrix-copy bounds fix avoids the original cockpit overwrite. Browser/OS media and network services remain excluded; arbitrary wheel calibration/FFB and automatic replay-camera choreography remain unported. See [INPUTS.md](INPUTS.md).
 
 Sanitized CTest 26/26, stock native/wasm input integration, unchanged bounded physics traces, and focused browser input/menu/UI/replay/ghost checks pass. Browser checks cover actual manual launch, quick/held shifts, remap/reload, simultaneous controller pedals, disconnect/blur, escape-dialog controller navigation and touch full throttle after remapping.
+
+
+## Milestone 21 — original driver model and animated arms
+
+Original `driver.mdl` and its textures now render at each car's authored seat, with original steering/handbrake/shifter arm poses and steering-wheel graphic. Shared original pose math feeds the legacy renderer and browser triangle adapter. No-driver/arms-only, cockpit, menu-preview and ghost restrictions remain intact. Geometry is visual-only and exactly preserves physics/entity state and gameplay RNG in native/wasm tests. Sanitized CTest is 27/27; focused actual-pixel driver, menu, render, input and ghost tests pass. See [DRIVER.md](DRIVER.md).

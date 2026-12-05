@@ -2,6 +2,10 @@
 #define __RENDERCAR
 
 #include "entities.h"
+#include <vector>
+struct tDriverPose {tVector3 innerShoulder,innerElbow,innerHand,outerShoulder,outerElbow,outerHand;};
+tDriverPose CarDriverPose(tGameEntity* entity);
+std::vector<float> CarDriverArmMesh(tGameEntity* entity);
 
 #define kGaugesFileName "gauges.cfg"
 

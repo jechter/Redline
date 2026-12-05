@@ -81,3 +81,8 @@ Challenge demonstrations use original `.sredlog` packets, not newly driven AI. O
 Browser input now normalizes digital actions and standard-gamepad axes into the original controls, including kickdown/full throttle, manual clutch/gear changes, horn and indicators. Original Controls and supported Gameplay preferences are enabled. Quick edge retention bridges events between fixed 75 Hz ticks without introducing repeated held shifts. `CalcCamera` is reused for chase/cockpit/wheel/side/tripod/top-down/free views on an isolated camera/road-cache/RNG snapshot; portable cockpit copying uses the destination matrix size rather than overwriting it. Camera changes pass exact human-pose/gameplay-RNG isolation checks. Original model wheel transforms and vehicle force equations are unchanged.
 
 Standard controllers are not arbitrary HID/wheel support; legacy calibration/force feedback, network chat/taunts and OS media controls remain unsupported. Camera calculation reuse is not proof of complete original-Mac cockpit/rendering parity or automatic replay-camera choreography. See [INPUTS.md](INPUTS.md).
+
+
+## Original driver rendering (milestone 21)
+
+The original seated model/materials are no longer omitted. `CarRenderDriver`'s pose equations are shared with the browser, including steering-wheel reach, handbrake reach and the original timed shifter override; its six-sided arm strips are converted to dynamic triangles. The authored steering-wheel quad/texture and animation are connected. Visibility follows original no-driver/cockpit/menu/ghost rules, within the provisional browser rendering pipeline. This adds no physics or RNG effects and is not a claim of full Mac lighting parity. See [DRIVER.md](DRIVER.md).

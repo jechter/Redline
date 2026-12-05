@@ -12,6 +12,8 @@ Original rain/snow, lightning, layered stencil headlights and light sprites are 
 
 See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
 
+The original driver model, animated arms and steering wheel are restored; see [driver fidelity/checks](docs/DRIVER.md).
+
 Original full throttle, manual gears, camera modes, standard gamepads and the original Controls rebinding screen are enabled. See [input defaults, transmission setup and device limitations](docs/INPUTS.md).
 
 See [Time Trial, Challenges, About and local-progress details](docs/MENU_MODES.md). Challenge demonstrations and Time Trial ghosts/best-lap replays are now enabled; see [replay behavior, storage and fidelity limits](docs/REPLAYS.md).
@@ -85,6 +87,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 ```sh
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_replays.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_inputs.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_driver.cjs
 # Generate the controlled ghost fixture before browser_ghosts.cjs:
 mkdir -p build/proof
 build/native/replay_runtime_test data.redplug build/proof/fixture-personal-ghost.redlog

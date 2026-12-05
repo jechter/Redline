@@ -179,6 +179,78 @@ void CarRenderPanels(tGameEntity *carEntity,float opacity)
 
 }
 
+// Shared original driver pose; rendering-only and read-only with respect to physics.
+tDriverPose CarDriverPose(tGameEntity *carEntity)
+{
+ tCarPhysics *phys=(tCarPhysics*)carEntity->physics;
+ tCarDefinition *car=&phys->car;
+		tVector3 innerShoulder=Vector(-0.13*sign(car->driverPos.x),0.365,-0.047)+car->driverPos;
+		tVector3 outerShoulder=Vector(0.13*sign(car->driverPos.x),0.365,-0.047)+car->driverPos;
+		tMatrix3 steeringDir;
+		MatrixIdentity(steeringDir);
+		MatrixRotZ(steeringDir,-car->steeringWheelTurns*PI*phys->steering);
+		MatrixRotX(steeringDir,car->steeringWheelAngle*(2*PI/360.0));
+
+		//hands on steering wheel
+		tVector3 innerHand=Vector(-car->steeringWheelRadius*sign(car->driverPos.x),0,0)*steeringDir+car->steeringWheelPos;
+		tVector3 outerHand=Vector(car->steeringWheelRadius*sign(car->driverPos.x),0,0)*steeringDir+car->steeringWheelPos;
+
+		//hand on handbrake
+		if(phys->handbrake)
+			innerHand=Vector(car->driverPos.x-sign(car->driverPos.x)*0.47
+								,car->driverPos.y-0.3+0.3*phys->handbrake
+								,car->driverPos.z+0.3);
+
+		//hand on shifter
+		float shiftDelay=gFrameCount*kFrameTime-phys->lastGearSwitch;
+		if(shiftDelay<0.3)
+			innerHand=Vector(car->driverPos.x-sign(car->driverPos.x)*0.47
+								,car->driverPos.y+0.13
+								,car->driverPos.z+0.6-0.3*(shiftDelay/0.3));
+
+		float maxArmLength=~(car->steeringWheelPos-outerShoulder);
+		tVector3 innerArm=innerHand-innerShoulder;
+		tVector3 outerArm=outerHand-outerShoulder;
+		float innerArmLength=~innerArm;
+		float outerArmLength=~outerArm;
+		float innerArmBend=innerArmLength>=maxArmLength?0:sqrt(sqr(maxArmLength)-sqr(innerArmLength))*0.5;
+		float outerArmBend=outerArmLength>=maxArmLength?0:sqrt(sqr(maxArmLength)-sqr(outerArmLength))*0.5;
+		tVector3 innerElbow=innerShoulder+innerArm*0.5+((innerHand.z>innerShoulder.z)?1:-1)*!((innerArm)%Vector(0,1,0))*innerArmBend;
+		tVector3 outerElbow=outerShoulder+outerArm*0.5-((outerHand.z>outerShoulder.z)?1:-1)*!((outerArm)%Vector(0,1,0))*outerArmBend;
+
+ return {innerShoulder,innerElbow,innerHand,outerShoulder,outerElbow,outerHand};
+}
+#ifdef REDLINE_PORTABLE_UI
+std::vector<float> CarDriverArmMesh(tGameEntity *entity)
+{
+ std::vector<float> out;if(!entity||!entity->physics)return out;
+ auto *p=(tCarPhysics*)entity->physics;if(p->car.noDriverModel==1)return out;
+ const auto pose=CarDriverPose(entity);
+ auto arm=[&](tVector3 point1,tVector3 point2,tVector3 point3){
+  tVector3 dir12=!(point2-point1),dir13=!(point3-point1),dir23=!(point3-point2);
+  tVector3 dir1=!(dir12%Vector(0,1,0)),dir2=!(dir13%Vector(0,1,0)),dir3=!(dir23%Vector(0,1,0));
+  tMatrix3 mat1,mat2,mat3;
+  RotationVectorToMatrix(-dir12*((2*PI)/6),mat1);
+  RotationVectorToMatrix(-dir13*((2*PI)/6),mat2);
+  RotationVectorToMatrix(-dir23*((2*PI)/6),mat3);
+  for(int edge=0;edge<6;edge++){
+   tVector3 v[8],n[8];v[0]=point1;n[0]=dir1;
+   v[1]=point1+dir1*0.04f;n[1]=dir1;dir1=dir1*mat1;
+   v[2]=point1+dir1*0.04f;n[2]=dir1;
+   v[3]=point2+dir2*0.04f;n[3]=dir2;dir2=dir2*mat2;
+   v[4]=point2+dir2*0.04f;n[4]=dir2;
+   v[5]=point3+dir3*0.04f;n[5]=dir3;dir3=dir3*mat3;
+   v[6]=point3+dir3*0.04f;n[6]=dir3;v[7]=point3;n[7]=dir3;
+   for(int tri=0;tri<6;tri++)for(int j:{tri+(tri&1),tri+1-(tri&1),tri+2}){
+    const float vertex[]={v[j].x,v[j].y,v[j].z,n[j].x,n[j].y,n[j].z,0,0,0,0};
+    out.insert(out.end(),vertex,vertex+10);
+   }
+  }
+ };
+ arm(pose.innerShoulder,pose.innerElbow,pose.innerHand);arm(pose.outerShoulder,pose.outerElbow,pose.outerHand);return out;
+}
+#endif
+
 #ifndef REDLINE_PORTABLE_UI
 #define kShiftAnimationTime 0.3
 #define kArmNumEdges 6
@@ -229,39 +301,9 @@ void CarRenderDriver(tGameEntity *carEntity)
 
 	if(car->noDriverModel!=1)
 	{
-		tVector3 innerShoulder=Vector(-0.13*sign(car->driverPos.x),0.365,-0.047)+car->driverPos;
-		tVector3 outerShoulder=Vector(0.13*sign(car->driverPos.x),0.365,-0.047)+car->driverPos;
-		tMatrix3 steeringDir;
-		MatrixIdentity(steeringDir);
-		MatrixRotZ(steeringDir,-car->steeringWheelTurns*PI*phys->steering);
-		MatrixRotX(steeringDir,car->steeringWheelAngle*(2*PI/360.0));
-
-		//hands on steering wheel
-		tVector3 innerHand=Vector(-car->steeringWheelRadius*sign(car->driverPos.x),0,0)*steeringDir+car->steeringWheelPos;
-		tVector3 outerHand=Vector(car->steeringWheelRadius*sign(car->driverPos.x),0,0)*steeringDir+car->steeringWheelPos;
-				
-		//hand on handbrake
-		if(phys->handbrake)
-			innerHand=Vector(car->driverPos.x-sign(car->driverPos.x)*0.47
-								,car->driverPos.y-0.3+0.3*phys->handbrake
-								,car->driverPos.z+0.3);
-		
-		//hand on shifter
-		float shiftDelay=gFrameCount*kFrameTime-phys->lastGearSwitch;
-		if(shiftDelay<kShiftAnimationTime)
-			innerHand=Vector(car->driverPos.x-sign(car->driverPos.x)*0.47
-								,car->driverPos.y+0.13
-								,car->driverPos.z+0.6-0.3*(shiftDelay/kShiftAnimationTime));
-		
-		float maxArmLength=~(car->steeringWheelPos-outerShoulder);
-		tVector3 innerArm=innerHand-innerShoulder;
-		tVector3 outerArm=outerHand-outerShoulder;
-		float innerArmLength=~innerArm;
-		float outerArmLength=~outerArm;
-		float innerArmBend=innerArmLength>=maxArmLength?0:sqrt(sqr(maxArmLength)-sqr(innerArmLength))*0.5;
-		float outerArmBend=outerArmLength>=maxArmLength?0:sqrt(sqr(maxArmLength)-sqr(outerArmLength))*0.5;
-		tVector3 innerElbow=innerShoulder+innerArm*0.5+((innerHand.z>innerShoulder.z)?1:-1)*!((innerArm)%Vector(0,1,0))*innerArmBend;
-		tVector3 outerElbow=outerShoulder+outerArm*0.5-((outerHand.z>outerShoulder.z)?1:-1)*!((outerArm)%Vector(0,1,0))*outerArmBend;
+        const auto pose=CarDriverPose(carEntity);
+        const auto innerShoulder=pose.innerShoulder,innerElbow=pose.innerElbow,innerHand=pose.innerHand;
+        const auto outerShoulder=pose.outerShoulder,outerElbow=pose.outerElbow,outerHand=pose.outerHand;
 
 		glPushAttrib(GL_LIGHTING_BIT+GL_CURRENT_BIT+GL_TEXTURE_BIT);	
 		TexturesSelectTextureUnit(2);
