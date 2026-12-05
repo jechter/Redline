@@ -24,6 +24,7 @@ const assert=require('node:assert/strict');const{chromium}=require('playwright')
  await press('ArrowRight');assert.ok((await messages()).some(s=>s.includes('Number of Opponents:')&&s.endsWith('2')));
  await press('ArrowDown',6);await press('Enter');await page.waitForFunction(()=>redlinePreview.runtime._rl_menu_status()===2&&window.redlineRace,null,{timeout:30000});
  assert.equal(await page.evaluate(()=>redlineRace[20]),1);assert.equal(await page.evaluate(()=>redlineRace[1]),4);assert.equal(await page.evaluate(()=>redlineRace[12]),3);
+ const ai=await page.evaluate(()=>{const r=redlinePreview.runtime,p=r._rl_player_state(1)/4;return{source:redlinePreview.scene.cars[r.HEAPF32[p+4]].source,color:r.HEAPF32[p+5],loaded:!!redlinePreview.scene.cars[r.HEAPF32[p+4]].variants[r.HEAPF32[p+5]]}});assert.equal(ai.source,'gti.car');assert.equal(ai.color,2);assert.ok(ai.loaded);
  await page.keyboard.down('ArrowUp');await page.waitForFunction(()=>redlineDrive[3]>15,null,{timeout:30000});await page.keyboard.up('ArrowUp');
  assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_ui_missing()),0);
  await press('Escape');await press('Enter');await title('');assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_menu_status()),1);

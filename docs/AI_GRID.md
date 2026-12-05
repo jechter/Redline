@@ -26,3 +26,11 @@ Larger grids cost CPU/GPU/audio resources; actual browser throughput depends on 
 - Profile tests verify persistence, full-grid count/order separation, legacy-key compatibility and invalid-grid rejection.
 
 No repeated real-time browser laps were required for this change.
+
+## Opponent paint/defaults correction (milestone 25)
+
+The original does **not** reroll every opponent's paint each race: `SelectNextCar`/`SelectPrevCar` choose a random valid palette when changing the opponent car, while the opponent screen retains its selected car/paint for subsequent races in the session.
+
+The browser initializer incorrectly replaced all eleven authored opponent slots with Mini/color 0. That override is removed. Stock `default32.cfg` includes, for example, GTI/color 2, Mini/color 1 and Corvette/color 1 alongside other authored opponents. A separate legacy parser typo read `opponentColors` with `TestForFile`, silently ignoring its unquoted numeric values; it now uses `TestForInt`, matching the config data and original `WriteOutInt` writer. Unsupported/missing catalog references use the original available-car fallback, with valid palette bounds, rather than resetting every slot.
+
+Sanitized/native and wasm tests compare all eleven authored slots, check original car-cycle random palettes and catalog fallback, and confirm initialization consumes no RNG. A browser check verifies the actual first AI is GTI/color 2 with that paint uploaded; the original-menu and full twelve-car grid checks pass. No physics equations or original random-selection algorithm were changed. Diagnostic repeated-car grids remain separate test tooling, not the original opponent-selection UI.

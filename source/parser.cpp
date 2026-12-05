@@ -358,7 +358,7 @@ int ParseConfigDescLine(char *label,char *data,tSysConfig *config,int arrayPos)
 	}
 	if(TestForString("taunts",label,data,config->taunts[arrayPos]))return true;
 	if(TestForFile("opponentCars",label,data,&config->opponentCars[arrayPos]))return true;
-	if(TestForFile("opponentColors",label,data,&config->opponentColors[arrayPos]))return true;
+	if(TestForInt("opponentColors",label,data,&config->opponentColors[arrayPos]))return true;
 
 	if(TestForInt("challengeRecords",label,data,&config->challengeRecords[arrayPos]))return true;
 

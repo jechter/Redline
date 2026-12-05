@@ -554,3 +554,8 @@ Sanitized CTest 29/29, stock native/wasm four-mode human/multi-AI and six-wheel/
 Original menu backgrounds now play the just-recorded race, including its AI grid, moving solids, setup and gameplay mode; Time Trial retains its best-recording flow. The original Video background-replay toggle is enabled and persisted, with unsupported display options still disabled. Original replay camera selection probabilities/durations and camera transforms drive automatic background shots. Capture is bounded and replay-only, not replacement AI or a new persistent replay library. Menu config/info/frame/RNG and UI are isolated from background stepping; focus/toggle/new-world lifecycle and fallback are checked.
 
 Sanitized CTest 30/30, native/wasm controlled multi-car recorded-motion/RNG checks and focused browser background/menu/ghost/mode/UI regressions pass. See [MENU_REPLAYS.md](MENU_REPLAYS.md).
+
+
+## Milestone 25 — restore authored AI paints and original color selection
+
+Removed the adapter's all-Mini/color-0 opponent override and repaired the legacy `opponentColors` parser type (file reference → integer, matching authored config/writeout). Original default opponents/paints now reach the race; original next/previous-car random palette selection is unchanged, with explicit selections retained rather than rerolled each start. Missing catalog cars retain safe original available-car fallback. Native/wasm authored-palette/RNG checks, browser GTI/color-2 upload assertions and the full twelve-car menu/grid pass; sanitized CTest is 31/31. See [AI_GRID.md](AI_GRID.md#opponent-paintdefaults-correction-milestone-25).

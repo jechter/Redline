@@ -13,7 +13,7 @@ double now=0,nextInput=0;int stage=0,yields=0;bool raced=false,rejectRace=false;
 double clockNow(){return now;}
 void key(int k){nextInput=now+.8;redline::menus::Inject(k,0,true);redline::menus::Inject(k,0,false);}
 void tick(){
- using namespace redline;now+=.016;if(++yields>=6000){std::fprintf(stderr,"stage %d title %s sel %d\n",stage,menus::Title().c_str(),menus::Selection());assert(false);}const auto& q=menus::Pending();if(q.kind){assert(q.kind==2||q.kind==1);if(q.kind==1){assert(q.car==1&&q.track==0&&q.laps==3&&q.opponent==1);}menus::Acknowledge(q.id,!(rejectRace&&q.kind==1));return;}
+ using namespace redline;now+=.016;if(++yields>=6000){std::fprintf(stderr,"stage %d title %s sel %d\n",stage,menus::Title().c_str(),menus::Selection());assert(false);}const auto& q=menus::Pending();if(q.kind){assert(q.kind==2||q.kind==1);if(q.kind==1){assert(q.car==1&&q.track==0&&q.laps==3&&q.opponent>=0&&FileGetReference(const_cast<char*>(menus::Cars()[q.opponent].c_str()))==gConfig->opponentCars[0]);}menus::Acknowledge(q.id,!(rejectRace&&q.kind==1));return;}
  if(menus::InRace()){raced=true;menus::RaceEnded();return;}
  if(now<nextInput)return;
  const auto t=menus::Title();int sel=menus::Selection();

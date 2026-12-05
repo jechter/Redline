@@ -7,6 +7,7 @@
 #include "config.h"
 #include "controls.h"
 #include "interface.h"
+#include "carselection.h"
 #include "gamesound.h"
 #include "text.h"
 #include "screen.h"
@@ -107,8 +108,15 @@ void Init(){
     for(int i=0;i<kInputNumControls;i++)SetBinding(i,int(keyHash(codes[i])),!std::strncmp(codes[i],"Key",3)?codes[i]+3:!std::strncmp(codes[i],"Digit",5)?codes[i]+5:codes[i],pads[i]);
     config.noGhost=0;config.showReplays=1;config.registerLapTimes=0;config.automatic=1;config.arcade=0;config.numEnemies=std::clamp(config.numEnemies,0,5);config.allowHugeGames=0;
     config.lastEnv=FileGetReference("daylight.env");config.lastCar=FileGetReference("mini.car");config.lastRoad=FileGetReference("city2.mapinfo");config.lastColor=0;config.lastLaps=3;
-    for(int i=0;i<11;i++){config.opponentCars[i]=FileGetReference("mini.car");config.opponentColors[i]=0;}
-    gConfig=&config;InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;ui::ClearHeld();input.clear();TextLoadFont(FileGetReference("test.font"));
+    // Retain the authored opponent lineup/paints. Like original ConfigInit,
+    // repair references absent from the supported catalog, not every AI slot.
+    gConfig=&config;tFileRef available[kMaxCars];int count=0;GetAvailableCars(available,&count,false,false);if(!count)unavailable();
+    for(int i=0;i<11;i++){
+        if(std::find(available,available+count,config.opponentCars[i])==available+count)config.opponentCars[i]=available[0];
+        auto* car=static_cast<tCarDefinition*>(FileGetParsedDataPtr(config.opponentCars[i],kParserTypeCarDesc,sizeof(tCarDefinition)));
+        if(config.opponentColors[i]<0||config.opponentColors[i]>=std::max(1,car->numColors))config.opponentColors[i]=0;
+    }
+    InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;ui::ClearHeld();input.clear();TextLoadFont(FileGetReference("test.font"));
 }
 void Run(){gConfig=&config;gGameInfo=&gInterfaceGInfo;if(running)throw std::runtime_error("Original menu is already running");running=true;inRace=false;ui::MenuFrame(true);ui::BeginFrame(800,600,0);try{InterfaceMainLoop();}catch(...){for(void* p:menuAllocations)MemoryFreeBlock(p);menuAllocations.clear();gConfig=&config;gGameInfo=&gInterfaceGInfo;running=false;inRace=false;ui::MenuFrame(false);throw;}running=false;ui::MenuFrame(false);}
 void PreviewCar(int reference,float time,int color){

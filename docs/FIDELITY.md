@@ -103,3 +103,8 @@ Arcade, Turbo Arcade and Strict no longer have an adapter-level menu/runtime ban
 ## Recorded menu backgrounds (milestone 24)
 
 The original `showReplays`/menu layering path is active after a recorded session, rather than a static-only fallback or freshly run AI. Captured quantized motion includes all live cars and moving solids, with original replay stepping and role-dependent physics. Background camera selection follows the original policy using an isolated cosmetic stream. Native menu world/RNG state is restored after background work, and original menu sounds/UI remain separate from replay audio/HUD. Reload/startup attract selection and general multi-car disk replay interchange remain outside this milestone. See [MENU_REPLAYS.md](MENU_REPLAYS.md).
+
+
+## Authored opponent colors (milestone 25)
+
+The portable startup no longer discards authored opponent car/paint defaults. `opponentColors` is parsed as an integer, consistent with the data format and original config writer, rather than ignoring numeric palette indices as malformed filenames. Original random color selection on cycling cars and retained session choices remain authoritative; there is no new per-race reroll or physics/RNG change at initialization. See [AI_GRID.md](AI_GRID.md).
