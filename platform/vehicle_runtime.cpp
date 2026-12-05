@@ -40,7 +40,7 @@ namespace {
 struct State {
     redline::AllocationGroup allocations;
     tGameEntity sentinel{};
-    tGameEntity* drivers[2]={};
+    tGameEntity* drivers[kMaxPlayers]={};
     int numPlayers=1;
     tSysConfig config{};
     VehicleInput input{};std::uint32_t buttons=0,pulses=0;float axes[4]{};
@@ -104,7 +104,7 @@ tGameEntity* createDriver(const char* name,int slot,bool ai){
     if(slot){
         auto& first=*static_cast<tCarPhysics*>(gCarEntities[0]->physics);
         if((!gGameInfo->reverse&&p.position>first.position)||(gGameInfo->reverse&&p.position<first.position))p.lap=-1;
-        p.overtaking=gCarEntities[0];p.overtakeSide=-1;
+        if(slot%2){p.overtaking=gCarEntities[0];p.overtakeSide=-1;}
     }
     InstallCarAddOns(&p);gCarEntities[slot]=e;gGameInfo->playerCars[slot]=ref;
     return e;
@@ -118,15 +118,19 @@ void PortableStopVehicle(){
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
 }
 void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse,const char* environment){
+ PortableStartGrid(carName,mapName,seed,laps,opponentName?&opponentName:nullptr,opponentName?1:0,demo,reverse,environment);
+}
+void PortableStartGrid(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* const* opponents,int count,bool demo,bool reverse,const char* environment){
     PortableStopVehicle();
     try{
-    check(laps==-1||(laps>=1&&laps<=kMaxLaps),"Invalid solo race lap count");
+    check(count>=0&&count<kMaxPlayers&&(!count||opponents),"Invalid opponent grid");
+    check(laps==-1||(laps>=1&&laps<=kMaxLaps),"Invalid race lap count");
     PortableOpenRoadWorld(mapName,environment);
-    check(laps!=-1||(gMapInfo->loop&&!demo&&!opponentName),"Time Trial requires a loop track and one human driver");
+    check(laps!=-1||(gMapInfo->loop&&!demo&&!count),"Time Trial requires a loop track and one human driver");
     auto candidate=std::make_unique<State>();
     redline::AllocationScope owned(&candidate->allocations);
     candidate->config.automatic=true;candidate->reverse=reverse;
-    candidate->numPlayers=opponentName?2:1;
+    candidate->numPlayers=count+1;
     auto& sentinel=candidate->sentinel;
     sentinel.next=sentinel.prev=&sentinel;
     gFirstEntity=&sentinel;gConfig=&candidate->config;EntityResetCount();RandomSeed(seed);
@@ -147,7 +151,7 @@ void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t 
     }
     gGameInfo->numPlayers=candidate->numPlayers;gGameInfo->playerID=0;gGameInfo->arcade=kGameModeSim;gGameInfo->network=0;
     candidate->drivers[0]=createDriver(carName,0,demo);
-    if(opponentName)candidate->drivers[1]=createDriver(opponentName,1,true);
+    for(int i=0;i<count;i++)candidate->drivers[i+1]=createDriver(opponents[i],i+1,true);
     state=std::move(candidate);gViewedEntity=gCameraEntity=state->drivers[0];
     gFrameCount=0;gReplay=0;gReplayViewedEntityID=0;gDisqualified=0;gAccelSignDisplayIntensity=gAccelSignDisplayCorner=0;gQuickRoadCollision=gRoadRestrictedBorders=false;gGearUpPress=gGearDownPress=gLightPress=0;gAxisSteering=gAxisThrottleBrake=0;gSteerAxis=gThrottleAxis=0;
     gPaused=gRaceFinished=gGameEnd=gDisabledRestart=0;gCurrentLapStart=gBestLapStart=gLastLapTime=gBestLapTime=0;gLocalRecord=gWorldRecord=0;
@@ -170,12 +174,13 @@ void PortableVehicleTick(){
         if(PortableReplayEnded()){PortableReplayLoop();return;}
         CollisionFrame();LapCheck();ParticlesProcess();MotionFrame();PortableReplayPackets();PhysicsFrame();PortableCameraTick();state->pulses=0;finiteState();++gFrameCount;return;
     }
-    if(state->finished)return;
+    if(state->finished&&state->numPlayers==1)return;
     // Same ordering as GameFrame; original dispatch includes solid scenery.
     PortableGhostMotion();MotionFrame();CollisionFrame();LapCheck();PortableRecordFrame();ControlEntities();PhysicsFrame();ParticlesProcess();PortableGhostUpdate();PortableCameraTick();state->pulses=0;
     finiteState();++gFrameCount;PortableWeatherTick();
-    state->finished=static_cast<tCarPhysics*>(state->drivers[0]->physics)->finishTime>0;
-    if(state->finished){PortableClearControlInput();PortableWeatherReset(0);}
+    const bool finished=static_cast<tCarPhysics*>(state->drivers[0]->physics)->finishTime>0;
+    if(finished&&!state->finished){PortableClearControlInput();PortableWeatherReset(0);}
+    state->finished=finished;
 }
 
 tGameEntity* PortableMapEntity(int index){return state&&index>=0&&size_t(index)<state->mapEntities.size()?state->mapEntities[index]:nullptr;}

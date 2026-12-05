@@ -12,6 +12,8 @@ Original rain/snow, lightning, layered stencil headlights and light sprites are 
 
 See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
 
+Multiple opponents are enabled through the original menus: **five AI normally, eleven with Gameplay Options → Allow big races**. See [AI grid details and verification](docs/AI_GRID.md).
+
 The original driver model, animated arms and steering wheel are restored; see [driver fidelity/checks](docs/DRIVER.md).
 
 Original full throttle, manual gears, camera modes, standard gamepads and the original Controls rebinding screen are enabled. See [input defaults, transmission setup and device limitations](docs/INPUTS.md).
@@ -41,7 +43,7 @@ python3 -m pip install -r tools/asset/requirements.txt
 python3 -m http.server 8080 --directory build/web
 ```
 
-Open <http://localhost:8080>. Use the original **Quick Race** flow: select map/direction/laps → Simulation → car/paint → opponents → race. Arrows and Enter navigate; Esc goes back. Original challenge locks remain in place (the Mini is initially available); completing Challenges now earns the original medals/unlocks, saved locally on this browser. Unsupported choices are visibly disabled: the package catalog now includes all 19 cars/tracks and four weather choices, with Simulation and at most one opponent. The original Quick Race menu shows six normal courses; hidden challenge definitions and locked/secret cars retain the original restrictions. The original options support units, HUD transparency, guide signs, sound volume and interface sounds, saved locally when storage is usable.
+Open <http://localhost:8080>. Use the original **Quick Race** flow: select map/direction/laps → Simulation → car/paint → opponents → race. Arrows and Enter navigate; Esc goes back. Original challenge locks remain in place (the Mini is initially available); completing Challenges now earns the original medals/unlocks, saved locally on this browser. Unsupported choices are visibly disabled: the package catalog now includes all 19 cars/tracks and four weather choices, with Simulation and up to five AI opponents normally or eleven with Allow big races. The original Quick Race menu shows six normal courses; hidden challenge definitions and locked/secret cars retain the original restrictions. The original options support units, HUD transparency, guide signs, sound volume and interface sounds, saved locally when storage is usable.
 
 **F2 / Browser tools** exposes diagnostics, including all 19 stock cars/maps, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, **Shift** is original full throttle, **E / Z (or Q)** shift up/down in manual transmission, **L** toggles lights, and **P** pauses. Select manual in original **Options → Gameplay Options**; rebind in **Options → Controls**. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
 Car studio/track inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the track inspector, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. Track geometry/textures load on demand and share a page-local GPU cache. Original cached textures now retain their stored resolution and mip chains; S3TC uploads have a CPU RGBA fallback. A few uncached base images still use converted fallback pixels. The explicit `?packages=0` generated-preview control retains its older mip cap. The generated fallback bundle is ~112.9 MiB; deployment now additionally includes the ~204 MiB original package, with the other track and audio demand-loaded instead of downloading the full 214 MB package. Audio is fetched separately only after sound is enabled; generated audio adds about 9 MiB to the deployable bundle. Asset generation remains an offline build step. Changing tracks restarts a running race; failed downloads retain the prior track and can be retried.
@@ -72,7 +74,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: WebGL renderer, browser platform adapters and optional diagnostic tools.
-- Local-race limitations: one optional AI opponent, full stock catalog plus compatible added plug-in content; no multiplayer, automatic replay cameras or full rendering/audio parity yet; original challenge progression is browser-local. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Local-race limitations: up to eleven optional AI opponents, full stock catalog plus compatible added plug-in content; no multiplayer, automatic replay cameras or full rendering/audio parity yet; original challenge progression is browser-local. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.
@@ -88,6 +90,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_replays.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_inputs.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_driver.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_grid.cjs
 # Generate the controlled ghost fixture before browser_ghosts.cjs:
 mkdir -p build/proof
 build/native/replay_runtime_test data.redplug build/proof/fixture-personal-ghost.redlog

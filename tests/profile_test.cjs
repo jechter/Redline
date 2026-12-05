@@ -37,3 +37,13 @@ assert.equal(typeof RULESET,'string');console.log('PASS: versioned settings, sco
  const q=new Profile(catalog,()=>storage);assert.equal(q.best(day).frames,7500);assert.equal(q.best(rain).frames,4000);assert.equal(q.best({...day,environment:'unknown.env'}),null);
  console.log('PASS: optional weather-scoped PBs preserve legacy daylight keys and keep rain records separate across reload.');
 }
+
+const gridStore=memory(),gridProfile=new Profile(catalog,()=>gridStore);
+const gridSetup={...setup,opponent:'mini.car',opponents:['mini.car','500gt.car','mini.car']};
+assert.ok(gridProfile.recordLap(gridSetup,6000));assert.notEqual(gridProfile.best(gridSetup).ruleset,RULESET);assert.equal(gridProfile.best({...setup,opponent:'mini.car'}),null);
+assert.equal(gridProfile.best({...gridSetup,opponents:['mini.car','mini.car','500gt.car']}),null);
+assert.equal(gridProfile.best({...gridSetup,opponents:['mini.car','500gt.car']}),null);
+assert.equal(new Profile(catalog,()=>gridStore).best(gridSetup).frames,6000);
+assert.equal(gridProfile.recordLap({...gridSetup,opponents:Array(12).fill('mini.car')},100),false);
+assert.equal(gridProfile.recordLap({...gridSetup,opponents:['diablo.car','500gt.car']},100),false);
+console.log('PASS: full ordered multi-opponent grids remain distinct from solo, legacy one-AI and other counts/orders across persistence.');

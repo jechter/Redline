@@ -13,7 +13,7 @@ class RedlineAudio {
   toggle(){if(!this.enabled||this.context?.state!=='running')return this.enable();this.mute();return Promise.resolve();}
   setVolume(value){this.volume=Math.max(0,Math.min(1,value));if(this.master)this.master.gain.setTargetAtTime(this.volume,this.context.currentTime,.02);}
   stop(){this.epoch++;for(const node of [...this.loops.values(),...this.shots]){try{node.source?.stop();}catch{}node.gain?.disconnect();node.pan?.disconnect();}this.loops.clear();this.shots.clear();}
-  session(cars){this.stop();this.cars=cars;this.echo=[0,0];this.lastEvent=[0,0];}
+  session(cars){this.stop();this.cars=cars;this.echo=Array(cars.length).fill(0);this.lastEvent=Array(cars.length).fill(0);}
   async buffer(name){
     if(this.failed.has(name)||!this.scene.audio[name])return null;
     if(!this.buffers.has(name))this.buffers.set(name,(async()=>{

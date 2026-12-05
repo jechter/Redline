@@ -86,3 +86,10 @@ Standard controllers are not arbitrary HID/wheel support; legacy calibration/for
 ## Original driver rendering (milestone 21)
 
 The original seated model/materials are no longer omitted. `CarRenderDriver`'s pose equations are shared with the browser, including steering-wheel reach, handbrake reach and the original timed shifter override; its six-sided arm strips are converted to dynamic triangles. The authored steering-wheel quad/texture and animation are connected. Visibility follows original no-driver/cockpit/menu/ghost rules, within the provisional browser rendering pipeline. This adds no physics or RNG effects and is not a claim of full Mac lighting parity. See [DRIVER.md](DRIVER.md).
+
+
+## Multi-opponent grids (milestone 22)
+
+The port's artificial one-AI cap is removed in favor of the original five-AI normal / eleven-AI big-race menu rules and twelve-player arrays. Each selected opponent retains its own original physics/AI entity, car/paint, grid slot, rendering and audio. Grid initialization retains original stagger/side and initial overtaking rules. Shared original force equations, AI and 75 Hz stepping are unchanged. Remaining AI can finish after the human, rather than freezing with the human's result.
+
+Ghost rendering no longer shares an identity with live slot two, and local PB metadata includes the full ordered grid without reclassifying legacy solo/one-AI times. Multiplayer, universal device performance, lockstep trajectories and multi-car recording playback are not claimed. See [AI_GRID.md](AI_GRID.md).

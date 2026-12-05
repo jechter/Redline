@@ -533,3 +533,10 @@ Sanitized CTest 26/26, stock native/wasm input integration, unchanged bounded ph
 ## Milestone 21 — original driver model and animated arms
 
 Original `driver.mdl` and its textures now render at each car's authored seat, with original steering/handbrake/shifter arm poses and steering-wheel graphic. Shared original pose math feeds the legacy renderer and browser triangle adapter. No-driver/arms-only, cockpit, menu-preview and ghost restrictions remain intact. Geometry is visual-only and exactly preserves physics/entity state and gameplay RNG in native/wasm tests. Sanitized CTest is 27/27; focused actual-pixel driver, menu, render, input and ghost tests pass. See [DRIVER.md](DRIVER.md).
+
+
+## Milestone 22 — original multi-opponent grids
+
+The original normal five-AI and optional eleven-AI opponent menus are enabled, including per-opponent car/paint choices and the persisted Allow big races option. Runtime, graphics/driver arms, lights, shadows, audio and results now handle all twelve slots. Ghost identity is separate from live AI slots. Multi-car races keep simulating remaining AI after the player finishes; solo stopped behavior remains intact. Full ordered-grid PB scoping preserves old solo/one-AI records. No vehicle force equations or AI algorithms were replaced.
+
+Sanitized CTest 28/28 and focused browser grid/menu/input/UI/ghost checks pass. Native/wasm mixed grids cover both directions and all twelve cars completing a real High Speed lap (final finisher at 6,555/7,283 ticks). See [AI_GRID.md](AI_GRID.md) for precise limits, timing scope and device-performance caveats.
