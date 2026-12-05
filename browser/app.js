@@ -11,6 +11,7 @@ let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaul
 let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null, ensurePaint=null, ensureEnvironment=null;
 let environment=0,startingDrive=false;
 let profileStorageKey=RedlineProfile.KEY,menuPrefsKey='redline.browser.menu-options.v1';
+let progressKey='',progressWritable=true,lastProgress='';
 let menuSession=false,menuPaint=[0,0],menuRequestBusy=false,menuLastRequest=0,menuAudioAttempted=false,menuPrefsWritable=true;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
@@ -73,6 +74,8 @@ function skipPastLaps(){
   const ptr=runtime?._rl_race_state();if(lapCapture&&ptr)lapCapture.seen=Math.max(0,Math.floor(runtime.HEAPF32[ptr/4+2]));
 }
 function captureLaps(race){
+  if(runtime._rl_session_kind()===2)return;
+  if(race[1]===-1){if(!localProfile||!lapCapture)return;if(race[2]>lapCapture.seen){const frames=runtime._rl_record_lap_frames(race[2]);if(localProfile.recordLap(lapCapture.settings,frames,{ai:race[15]!==0,disqualified:race[5]!==0}))updateProfilePanel();lapCapture.seen=race[2];}return;}
   if(!localProfile||!lapCapture||!Number.isInteger(race[2])||race[2]<lapCapture.seen||race[2]>100||!Number.isInteger(race[1])||race[2]>race[1])return;
   let changed=false;
   for(let lap=lapCapture.seen+1;lap<=race[2];lap++){
@@ -102,7 +105,7 @@ function reset() {
   camera();
 }
 function selectView(next) {
-  if(view==='drive'&&next!=='drive'){clearDriveInput();runtime._rl_drive_stop();}
+  if(view==='drive'&&next!=='drive'){const ptr=runtime._rl_race_state();if(ptr)captureLaps(Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+21)));clearDriveInput();runtime._rl_drive_stop();}
   view=next; $('studio').setAttribute('aria-pressed',String(view==='studio'));
   $('city').setAttribute('aria-pressed',String(view==='city'));
   $('drive').setAttribute('aria-pressed',String(view==='drive'));
@@ -158,7 +161,7 @@ async function startDrive(){
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
   runtime._rl_race_colors(menuSession?menuPaint[0]:0,menuSession?menuPaint[1]:0);
   if(!runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return false;}
-  if(menuSession)runtime._rl_menu_apply();
+  if(menuSession){runtime._rl_menu_apply();if(runtime._rl_session_kind()===1){const best=localProfile.best(currentSettings());runtime._rl_local_record(best?.frames||0);}}
   sound?.session([car,...(Number($('opponent').value)>=0?[Number($('opponent').value)]:[])]);
   lapCapture={settings:currentSettings(),seen:0};if(!menuSession)saveSelections();
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
@@ -268,7 +271,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=lightmaps17b',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=modes18',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -291,10 +294,11 @@ requestAnimationFrame(animate);
     if(scene.warnings.length)$('pluginStatus').textContent+=' · '+scene.warnings.join('; ');
   }
   scene.environments ||= [{name:'Daylight',source:'daylight.env'}];
-  loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Simulation / one opponent; other features unavailable.`;
+  loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Quick Race, Time Trial, Challenges, About / Simulation / one opponent. Multiplayer and replays unavailable.`;
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==(packageBridge?packageBridge.nameAt(runtime._rl_track_source(i)):runtime.UTF8ToString(runtime._rl_track_source(i)))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   if(!packageMode){profileStorageKey+='.generated';menuPrefsKey+='.generated';}
   if(plugins.length){profileStorageKey=RedlineProfile.KEY+'.packages.'+scene.source_sha256;menuPrefsKey+='.'+scene.source_sha256;}
+  progressKey=profileStorageKey+'.progress18';
   localProfile=new RedlineProfile.Profile(scene,()=>({getItem:key=>localStorage.getItem(key===RedlineProfile.KEY?profileStorageKey:key),setItem:(key,value)=>localStorage.setItem(key===RedlineProfile.KEY?profileStorageKey:key,value),removeItem:key=>localStorage.removeItem(key===RedlineProfile.KEY?profileStorageKey:key)}));const startup={...localProfile.settings};
   for(const [key,items] of [['track',scene.tracks],['car',scene.cars]])if(params.has(key)){
     const index=Number(params.get(key));if(Number.isInteger(index)&&items[index])startup[key]=items[index].source;
@@ -389,11 +393,11 @@ requestAnimationFrame(animate);
     const racePtr=runtime._rl_race_state()/4;
     const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+21));window.redlineRace=race;
     sound?.update(!state[11]&&!race[4]&&!document.hidden);soundLabels();
-    if(!menuSession||[1,3].includes(Number($('laps').value)))captureLaps(race);
+    if(!menuSession||[-1,1,3].includes(Number($('laps').value)))captureLaps(race);
     const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
     $('racePosition').textContent=race[13]+' / '+race[12];
     $('opponentState').textContent=race[12]<2?'None':race[17]?'Finished':Math.round(race[16])+' km/h · lap '+race[18];
-    $('lap').textContent=race[0]+' / '+race[1];$('raceTime').textContent=clock(race[6]);
+    $('lap').textContent=race[1]===-1?race[0]+' · Time Trial':race[0]+' / '+race[1];$('raceTime').textContent=clock(race[6]);
     $('lapTime').textContent=clock(race[7]);$('bestLap').textContent=race[9]?clock(race[9]):'—';
     $('checkpoint').textContent=(race[3]+1)+' / '+race[11];$('solidCount').textContent=String(race[10]);
     if(race[4])$('countdown').textContent='Finished';
@@ -406,8 +410,9 @@ requestAnimationFrame(animate);
 })().catch(fail);
 
 function showMenuView(){if(menuSession)trackControls(true);view='menu';auto=false;sound?.stop();canvas.parentElement.classList.add('originalRace');$('driving').hidden=true;$('contact').hidden=true;canvas.focus();}
-function openOriginalMenu(){if(view==='drive')selectView('studio');if(runtime._rl_menu_open()){
-  menuSession=true;document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
+function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selectView('studio');runtime._rl_menu_race_end();showMenuView();return;}if(view==='drive')selectView('studio');if(runtime._rl_menu_open()){
+  menuSession=true;try{const raw=localStorage.getItem(progressKey);if(raw){const p=JSON.parse(raw);if(p.version!==1||p.source!==scene.source_sha256||!Array.isArray(p.data)||p.data.length!==33||p.data.some(x=>!Number.isInteger(x)||x<-2147483648||x>2147483647)||!withBytes(new Int32Array(p.data).buffer,ptr=>runtime._rl_menu_restore_progress(ptr,33)))throw new Error('Unsupported/corrupt progress');}}catch{progressWritable=false;}
+  document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
     const raw=localStorage.getItem(menuPrefsKey);
     if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||p.values.length!==5||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
   }catch{menuPrefsWritable=false;}
@@ -416,6 +421,7 @@ function openOriginalMenu(){if(view==='drive')selectView('studio');if(runtime._r
 let lastMenuPrefs='';
 async function menuTick(){
  if(!runtime||!menuSession)return;
+ const progressPtr=runtime._rl_menu_progress()/4,progress=JSON.stringify({version:1,source:scene.source_sha256,data:Array.from(runtime.HEAP32.subarray(progressPtr,progressPtr+33))});if(progress!==lastProgress){lastProgress=progress;if(progressWritable)try{localStorage.setItem(progressKey,progress);}catch{progressWritable=false;}}
  const status=runtime._rl_menu_status();if(status<0){menuSession=false;document.body.classList.add('showBrowserTools');if(!$('error').textContent)fail(new Error(runtime.UTF8ToString(runtime._rl_menu_error())));return;}if(status===0&&view==='menu')$('menuStatus').textContent='Redline exited. Reload this page to start again.';
  if(document.body.classList.contains('showBrowserTools')){
   const p=runtime._rl_menu_input_trace()/4,t=Array.from(runtime.HEAP32.subarray(p,p+7));

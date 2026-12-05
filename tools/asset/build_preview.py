@@ -237,7 +237,7 @@ def main():
     # Original UI sprites, gauge variants, font atlas and authored map overviews.
     # UI asks for original top-resolution pixels, not the world-preview mip cap.
     font,_=definition(b.get('test.font'))
-    ui_names={text(font['fontTexture']),'tachoredline.tif','whitedot.pct','whitediamond.pct','cornersign.pct','wrongdirsign.pct','towsign.pct','goldmedal.pct','silvermedal.pct','bronzemedal.pct','stereo.pct','menupointer.tif','background.tif','menustripe.tif','background-options.tif','menulogo.tif','logo.pct','bar.tif','slider.tif','colorbevel.pct'}
+    ui_names={"background-clock.tif",text(font['fontTexture']),'tachoredline.tif','whitedot.pct','whitediamond.pct','cornersign.pct','wrongdirsign.pct','towsign.pct','goldmedal.pct','silvermedal.pct','bronzemedal.pct','stereo.pct','menupointer.tif','background.tif','menustripe.tif','background-options.tif','menulogo.tif','logo.pct','bar.tif','slider.tif','colorbevel.pct'}
     ui_names.update(re.findall(r'(?:gaugeTexture|pointerTexture)\s+"([^"\r\n]+)"',b.get('gauges.cfg').decode('mac_roman')))
     for track in tracks:
         fields,_=definition(b.get(track['source']))

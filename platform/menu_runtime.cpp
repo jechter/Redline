@@ -15,6 +15,8 @@
 #include "writeout.h"
 #include "gametime.h"
 #include "gamemem.h"
+#include "challenges.h"
+#include "gameframe.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -25,6 +27,7 @@
 extern int gSystemSuspended;
 namespace redline::menus {
 namespace {
+tGameInfo raceInfo{};int raceResult=-1,raceLocalRecord=0;
 tSysConfig config{};std::vector<tKeyConfig> keys;
 bool running=false,inRace=false,acknowledged=false,success=false;
 void(*yieldHook)()=nullptr;Request request;int sequence=0;
@@ -46,6 +49,10 @@ bool Active(){return running&&!inRace;}bool InRace(){return inRace;}bool Running
 const Request& Pending(){return request;}
 void Acknowledge(int id,bool ok){if(id!=request.id||!request.kind)return;success=ok;acknowledged=true;}
 void RaceEnded(){inRace=false;}
+void ObserveScreen(const char* value){title=value;}
+void CaptureRace(){if(!inRace||!PortableVehicle())return;auto* e=PortableVehicle();auto* p=static_cast<tCarPhysics*>(e->physics);raceResult=-1;if(!gDisqualified&&e->controlType==kControlTypeUserInput){if(gGameInfo->maxTime>0&&p->finishTime>0&&p->lapCount>gGameInfo->numLaps)raceResult=p->finishTime;}}
+const int* Progress(){static int out[33];out[0]=config.challengeData;std::copy(config.challengeRecords,config.challengeRecords+32,out+1);return out;}
+bool RestoreProgress(const int* data,int count){if(running||!data||count!=33)return false;auto* list=static_cast<tChallengeList*>(FileGetParsedDataPtr(FileGetReference(kChallengeListFileName),kParserTypeChallengeList,sizeof(tChallengeList)));if(list->numChallenges<1||list->numChallenges>16)return false;unsigned mask=list->numChallenges==16?~0u:(1u<<(2*list->numChallenges))-1;if((unsigned(data[0])&~mask)!=0)return false;for(int i=1;i<33;i++)if(data[i]<0||data[i]>75*60*60*24)return false;config.challengeData=data[0];config.dbIndex=config.challengeData^0xdeadbeef;std::copy(data+1,data+33,config.challengeRecords);return true;}
 const std::string& Title(){return title;}int Selection(){return selection;}
 void ObserveMenu(tInterfaceMenuDescribtion* menu,int selected){title=menu->title;selection=selected;}
 const std::vector<std::string>& Cars(){return cars;}const std::vector<std::string>& Maps(){return maps;}
@@ -61,7 +68,8 @@ void DisposeMenu(void* allocation){menuAllocations.erase(allocation);}
 void ConfigureMenu(tInterfaceMenuDescribtion* menu){
     const std::string name=menu->title;
     auto disable=[&](int i){if(i>=menu->numItems)return;menu->items[i].flags|=kInterfaceMenuItemDisabled;std::strcpy(menu->items[i].describtion,"Not available in this browser port yet.");};
-    if(name.empty()&&menu->numItems>=7){for(int i:{1,2,3,5})disable(i);menu->easterEggEnable=false;}
+    if(name.empty()&&menu->numItems>=7){disable(2);if(cars.size()<19||maps.size()<19||environments.size()<4)disable(3);menu->easterEggEnable=false;}
+    if(menu->numItems==3&&!std::strcmp(menu->items[1].label,"See Demonstration"))disable(1);
     if(name=="Select Gameplay Mode")for(int i:{1,2,3})disable(i);
     if(name=="Select Map"&&environments.size()==1)disable(3); // Only Daylight has renderer/race coverage.
     if(name=="Options")for(int i:{1,2,3,4})disable(i);
@@ -80,7 +88,7 @@ void Init(){
     // Browser input identifiers, not Mac HID handles. Rebinding isn't exposed yet.
     const char* labels[]={"Up Arrow","Down Arrow","Left Arrow","Right Arrow","Space","Shift","A","Z","F","X","Return","C","P","Escape"};
     for(int i=0;i<14;i++){std::strncpy(keys[i].identifier,labels[i],31);keys[i].identifier[31]=0;}
-    config.showReplays=0;config.registerLapTimes=0;config.automatic=1;config.arcade=0;config.numEnemies=std::clamp(config.numEnemies,0,1);config.allowHugeGames=0;
+    config.noGhost=1;config.showReplays=0;config.registerLapTimes=0;config.automatic=1;config.arcade=0;config.numEnemies=std::clamp(config.numEnemies,0,1);config.allowHugeGames=0;
     config.lastEnv=FileGetReference("daylight.env");config.lastCar=FileGetReference("mini.car");config.lastRoad=FileGetReference("city2.mapinfo");config.lastColor=0;config.lastLaps=3;
     for(int i=0;i<11;i++){config.opponentCars[i]=FileGetReference("mini.car");config.opponentColors[i]=0;}
     gConfig=&config;InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;ui::ClearHeld();input.clear();TextLoadFont(FileGetReference("test.font"));
@@ -93,7 +101,7 @@ void PreviewCar(int reference,float time,int color){
 }
 float Preference(int index){switch(index){case 0:return config.metricUnits;case 1:return config.hudTransparency;case 2:return config.guideSigns;case 3:return config.soundVolume;case 4:return config.interfaceSounds;default:return 0;}}
 void Preference(int index,float value){if(!std::isfinite(value))return;switch(index){case 0:config.metricUnits=value!=0;break;case 1:config.hudTransparency=std::clamp(value,0.f,.8f);break;case 2:config.guideSigns=value!=0;break;case 3:config.soundVolume=std::clamp(value,0.f,1.f);break;case 4:config.interfaceSounds=value!=0;break;}}
-void ApplyRaceOptions(){if(!gConfig)return;gConfig->metricUnits=config.metricUnits;gConfig->hudTransparency=config.hudTransparency;gConfig->guideSigns=config.guideSigns;}
+void ApplyRaceOptions(){if(!gConfig)return;gLocalRecord=raceLocalRecord;gGameInfo->maxTime=raceInfo.maxTime;gGameInfo->silverTime=raceInfo.maxTime>0?raceInfo.silverTime:0;gGameInfo->goldTime=raceInfo.maxTime>0?raceInfo.goldTime:0;gConfig->metricUnits=config.metricUnits;gConfig->hudTransparency=config.hudTransparency;gConfig->guideSigns=config.guideSigns;}
 }
 int gSystemSuspended=0,gReggieConnected=0;
 char GetKeyInput(int* key){auto& q=redline::menus::input;if(q.empty()){if(key)*key=0;return 0;}auto e=q.front();q.pop_front();++redline::menus::inputTrace[1];redline::menus::inputTrace[5]=e.first;if(key)*key=e.first;return e.second;}
@@ -107,18 +115,19 @@ void PlayInterfaceSound(int sound){if(gConfig&&gConfig->interfaceSounds)Portable
 void SoundReInit(){} // Web Audio reads the original config volume.
 void SoundSilence(){PortableClearSoundEvents();}
 void SetupLighting(){} // GPU preview uses the current original environment.
-int HasChallengeRequirements(int requirements,int hasReq){for(int i=0;i<16;i++)if(((unsigned(requirements)>>(i*2))&3)>((unsigned(hasReq)>>(i*2))&3))return false;return true;}
+
 int RunGame(tGameInfo* info){
     using namespace redline::menus;
+    raceInfo.maxTime=info->maxTime;raceInfo.silverTime=info->maxTime>0?info->silverTime:0;raceInfo.goldTime=info->maxTime>0?info->goldTime:0;raceResult=-1;raceLocalRecord=gLocalRecord;
     request.environment=indexOf(info->environment,environments);request.kind=1;request.car=indexOf(info->playerCars[0],cars);request.color=info->playerColors[0];request.track=indexOf(info->map,maps);request.laps=info->numLaps;request.reverse=info->reverse;request.opponent=info->numPlayers>1?indexOf(info->playerCars[1],cars):-1;request.opponentColor=info->numPlayers>1?info->playerColors[1]:0;
     if(request.environment<0||request.car<0||request.track<0||info->numPlayers>2||info->arcade!=0)unavailable();
     waitRequest();inRace=true;redline::ui::MenuFrame(false);while(inRace)yield();
-    gConfig=&config;gGameInfo=&gInterfaceGInfo;FlushKeys();redline::ui::MenuFrame(true);redline::ui::ClearDrawing();return 0;
+    gConfig=&config;gGameInfo=&gInterfaceGInfo;FlushKeys();redline::ui::MenuFrame(true);redline::ui::ClearDrawing();return raceResult;
 }
 int WriteOutFile(int,void*,int){return 1;} // Explicit menu preference snapshot is persisted by the browser host.
 void DirectJoinGame(char*){redline::menus::unavailable();}
 void InterfaceMultiplayerLobby(){redline::menus::unavailable();}
-void InterfaceChallenge(){redline::menus::unavailable();}
+int TrackerConnect(){return 0;}
 void InterfaceVideoOptions(){redline::menus::unavailable();}
 void InterfaceControlOptions(){redline::menus::unavailable();}
 void InterfaceAnalogueControlOptions(){redline::menus::unavailable();}

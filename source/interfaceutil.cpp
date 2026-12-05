@@ -448,7 +448,11 @@ int InterfaceGetUserInputString(char *prompt,char *stringBuffer,int bufferSize,i
 
 void InterfaceDisplayMessage(tFileRef background,char *stringBuffer,char *secondaryStringBuffer)
 {
-	while(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc));
+	while(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc)){
+#ifdef REDLINE_PORTABLE_UI
+        SystemPoll(false);
+#endif
+    }
 	TextPrintfToBufferFormated(Vector(kTitlePosX,kTitlePosY),0.08,kTextAlignLeft,"%s",stringBuffer);
 	TextPrintfToBufferFormated(Vector(-0.9,0.5),0.05,kTextAlignLeft|kTextAutoWrap,"%s",secondaryStringBuffer);
 //	TextPrintfToBufferFormated(Vector(-1,0.97),0.03,kTextAlignLeft,gInterfaceMenuPath);
@@ -1152,13 +1156,24 @@ int TextPrintFile(tFileRef fileId,float yStart)
 
 void TextScrollFile(tFileRef fileId)
 {
-	while(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc));
+#ifdef REDLINE_PORTABLE_UI
+    redline::menus::ObserveScreen("About");
+#endif
+	while(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc)){
+#ifdef REDLINE_PORTABLE_UI
+        SystemPoll(false);
+#endif
+    }
 	float startTime=TimeGetSeconds();
 	int start=false;
 	int done=false;
 	while(!(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc)||GetInterfaceKey(kInterfaceKeyDelete)||done))
 	{
 		SystemPoll(false);
+#ifdef REDLINE_PORTABLE_UI
+        int browserKey=0;GetKeyInput(&browserKey);
+        if(browserKey==kInterfaceKeyReturn||browserKey==kInterfaceKeyEnter||browserKey==kInterfaceKeyEsc||browserKey==kInterfaceKeyDelete)break;
+#endif
 		float time=TimeGetSeconds()-startTime;
 		float y=-1.2+time*0.2;
 		if(!TextPrintFile(fileId,y)){

@@ -89,6 +89,7 @@ tGameEntity* createDriver(const char* name,int slot,bool ai){
     // Same grid/stagger/direction rules as the original InitCars().
     bool startAtEnd=gGameInfo->reverse&&!gMapInfo->loop;
     tVector3 start=startAtEnd?gMapInfo->finishPos:gMapInfo->startPos;
+    if(gGameInfo->numLaps==-1&&gMapInfo->loop){int roadIndex=0;float side=0,speed=0;start=RoadGetNextWaypoint(start,&roadIndex,&side,&speed,-700);}
     int index=RoadGetRoadSegment(start,0);check(index>=0,"Vehicle start is outside the road");
     tVector3 forward=RoadGetDir(index);
     *MatrixGetZVector(e->dir)=forward;*MatrixGetYVector(e->dir)=Vector(0,1,0);MatrixReAdjust(e->dir);
@@ -117,8 +118,9 @@ void PortableStopVehicle(){
 void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse,const char* environment){
     PortableStopVehicle();
     try{
-    check(laps>=1&&laps<=kMaxLaps,"Invalid solo race lap count");
+    check(laps==-1||(laps>=1&&laps<=kMaxLaps),"Invalid solo race lap count");
     PortableOpenRoadWorld(mapName,environment);
+    check(laps!=-1||(gMapInfo->loop&&!demo&&!opponentName),"Time Trial requires a loop track and one human driver");
     auto candidate=std::make_unique<State>();
     redline::AllocationScope owned(&candidate->allocations);
     candidate->config.automatic=true;candidate->reverse=reverse;
@@ -176,7 +178,7 @@ int PortableSolidCount(){return state?state->solids:0;}
 VehicleRaceStats PortableVehicleRace(int player){
     VehicleRaceStats r{};auto* entity=PortableRaceCar(player);if(!entity)return r;
     const auto& p=*static_cast<tCarPhysics*>(entity->physics);
-    r.target=gGameInfo->numLaps;r.lap=std::min(r.target,std::max(1,p.lapCount));
+    r.target=gGameInfo->numLaps;r.lap=r.target==-1?std::max(1,p.lapCount):std::min(r.target,std::max(1,p.lapCount));
     r.completed=std::max(0,p.lapCount-1);r.checkPoint=p.checkPoint;
     r.finished=p.finishTime>0;r.disqualified=gDisqualified;r.reverse=state->reverse;r.players=state->numPlayers;r.position=1;
     int firstTime=0;
@@ -190,6 +192,7 @@ VehicleRaceStats PortableVehicleRace(int player){
         if(ahead)r.position++;
     }
     r.elapsed=std::max(0.f,float(((r.finished?p.finishTime:gFrameCount)-kStartGameDelaySeconds*kFPS)/kFPS));
+    if(r.target==-1){r.current=float(gFrameCount-gCurrentLapStart)/kFPS;r.last=float(gLastLapTime)/kFPS;r.best=float(gBestLapTime)/kFPS;return r;}
     if(p.lapCount>0&&!r.finished)r.current=float(gFrameCount-p.lapTimes[p.lapCount-1])/kFPS;
     for(int i=1;i<=r.completed&&i<=r.target;i++){
         float time=float(p.lapTimes[i]-p.lapTimes[i-1])/kFPS;
@@ -203,6 +206,8 @@ int PortableRecordLapFrames(int lap){
     auto* e=PortableVehicle();
     if(!e||!gGameInfo||gDisqualified||gGameInfo->arcade!=kGameModeSim||e->controlType!=kControlTypeUserInput)return 0;
     auto& p=*static_cast<tCarPhysics*>(e->physics);
+    if(gGameInfo->numLaps==-1)return lap==p.lapCount-1?gLastLapTime:0;
+    if(gGameInfo->maxTime>0)return 0;
     if(lap<1||lap>kMaxLaps||lap>gGameInfo->numLaps||lap>=p.lapCount)return 0;
     int start=p.lapTimes[lap-1],end=p.lapTimes[lap];
     return start>=0&&end>start&&end<=gFrameCount?end-start:0;

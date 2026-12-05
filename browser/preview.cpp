@@ -392,7 +392,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,i
 EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){return rl_race_start_direction(car,laps,opponent,demo,0);}
 EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){return rl_race_start(car,laps,-1,0);}
 EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
-    driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
+    redline::menus::CaptureRace();driveRunning=drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;PortableStopVehicle();
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
 }
 EMSCRIPTEN_KEEPALIVE int rl_select_track(int track){
@@ -446,6 +446,10 @@ EMSCRIPTEN_KEEPALIVE const int* rl_menu_input_trace(){return redline::menus::Inp
 EMSCRIPTEN_KEEPALIVE void rl_menu_input(int key,int character,int down){redline::menus::Inject(key,char(character),down!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_blur(int hidden){redline::menus::Blur(hidden!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_race_end(){redline::menus::RaceEnded();}
+EMSCRIPTEN_KEEPALIVE const int* rl_menu_progress(){return redline::menus::Progress();}
+EMSCRIPTEN_KEEPALIVE int rl_menu_restore_progress(const int* data,int count){return redline::menus::RestoreProgress(data,count);}
+EMSCRIPTEN_KEEPALIVE int rl_session_kind(){return gGameInfo?(gGameInfo->maxTime>0?2:gGameInfo->numLaps==-1?1:0):0;}
+EMSCRIPTEN_KEEPALIVE void rl_local_record(int frames){gLocalRecord=std::max(0,frames);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_apply(){redline::menus::ApplyRaceOptions();}
 EMSCRIPTEN_KEEPALIVE float rl_menu_pref(int index){return redline::menus::Preference(index);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_set_pref(int index,float value){redline::menus::Preference(index,value);}

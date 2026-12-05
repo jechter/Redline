@@ -21,4 +21,6 @@ bool CarAllowed(int ref);bool MapAllowed(int ref);int OpponentLimit();
 void PreviewCar(int reference,float time,int color);
 float Preference(int index);void Preference(int index,float value);void ApplyRaceOptions();
 void Present();void Poll();
+void ObserveScreen(const char* title);void CaptureRace();
+const int* Progress();bool RestoreProgress(const int* data,int count);
 }

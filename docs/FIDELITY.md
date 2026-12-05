@@ -64,3 +64,8 @@ The mounted directory, rather than a fixed three-car/two-track list, supplies th
 ## Weather and lights (milestone 17)
 
 Original precipitation/screen-drop routines and authored rain/Snow definitions are now active. Lightning uses original probability/envelope/color semantics with isolated presentation randomness. Headlights use original layered stencil cone geometry/masks/blending, plus original dot lights and wet light sprites, not a redesigned receiver decal. A restricted PICT path preserves original planar alpha instead of drawing square snowflakes. [WEATHER_LIGHTS.md](WEATHER_LIGHTS.md) records remaining reference-clipping/calibration/audio/reflection limits and exact physics/RNG isolation tests.
+
+
+## Missing main-menu modes (milestone 18)
+
+Original Time Trial, Challenges and About now run instead of being disabled. Challenge scoring/requirements/unlocks remain in `source/challenges.cpp`; the host returns actual eligible human completion frames and persists its original progress mask/records locally. Unlimited Time Trial uses the original run-up/checkpoint counters and existing weather-scoped local PB storage. Original credit text/font/scrolling are retained. Multiplayer, replay demonstrations and ghosts remain disabled. See [MENU_MODES.md](MENU_MODES.md).

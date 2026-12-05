@@ -6,8 +6,8 @@ const assert=require('node:assert/strict');const{chromium}=require('playwright')
  const press=async(key,n=1)=>{for(let i=0;i<n;i++){await page.keyboard.press(key);await page.waitForTimeout(100);}};
  const messages=()=>page.evaluate(()=>{const r=redlinePreview.runtime;return Array.from({length:r._rl_ui_message_count()},(_,i)=>r.UTF8ToString(r._rl_ui_message(i)))});
  await page.waitForFunction(()=>redlinePreview.runtime._rl_ui_message_count()>0);await title('');assert.equal(await page.locator('aside').isVisible(),false);assert.ok((await messages()).includes('Quick Race'));
- await press('ArrowDown');await press('Enter');await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())), '');
- assert.ok((await messages()).some(s=>s.includes('Not available')));await press('ArrowUp');
+ await press('ArrowDown',2);await press('Enter');await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())), '');
+ assert.ok((await messages()).some(s=>s.includes('Not available')));await press('ArrowUp',2);
  await press('ArrowDown',4);await press('Enter');await title('Options');await press('Enter');await title('Gameplay Options');
  await press('ArrowRight');await page.waitForFunction(()=>redlinePreview.runtime._rl_menu_pref(0)===1);
  await press('ArrowDown',3);await press('ArrowRight');assert.ok(await page.evaluate(()=>redlinePreview.runtime._rl_menu_pref(1)>.01));

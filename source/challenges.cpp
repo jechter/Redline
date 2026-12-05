@@ -1,3 +1,7 @@
+#ifdef REDLINE_PORTABLE_UI
+#include "../platform/menu_runtime.h"
+#include <stdexcept>
+#endif
 #include <string.h>
 #include <stdio.h>
 #include "fileio.h"
@@ -41,8 +45,8 @@ void ChallengeRenderCallback(tChallenge *chal,int selection,void *menu)
 		,(int)chal->bronzeTime/60,(int)chal->bronzeTime%60,(int)(chal->bronzeTime*100)%100
 		);
 
-	TextPrintfToBufferFormated(Vector(0.3,0.6),0.035,kTextAlignLeft|kTextAutoWrap,info);
-	TextPrintfToBufferFormated(Vector(-0.9,-0.3),0.035,kTextAlignLeft|kTextAutoWrap,chal->description);
+	TextPrintfToBufferFormated(Vector(0.3,0.6),0.035,kTextAlignLeft|kTextAutoWrap,"%s",info);
+	TextPrintfToBufferFormated(Vector(-0.9,-0.3),0.035,kTextAlignLeft|kTextAutoWrap,"%s",chal->description);
 }
 
 enum{
@@ -80,16 +84,16 @@ void RunChallenge(tChallenge *chal,int index)
 		if(result-kStartGameDelaySeconds*kFPS<gConfig->challengeRecords[index]||gConfig->challengeRecords[index]==0)
 			gConfig->challengeRecords[index]=result-kStartGameDelaySeconds*kFPS;
 		if(result*kFrameTime<=chal->goldTime+kStartGameDelaySeconds)
-			gConfig->challengeData|=3<<(index*2);
+			gConfig->challengeData|=3u<<(index*2);
 		else if(result*kFrameTime<=chal->silverTime+kStartGameDelaySeconds)
 		{
-			if((gConfig->challengeData&(3<<(index*2)))<(2<<(index*2)))
-				gConfig->challengeData=(gConfig->challengeData&~(3<<(index*2)))|(2<<(index*2));
+			if((gConfig->challengeData&(3u<<(index*2)))<(2u<<(index*2)))
+				gConfig->challengeData=(gConfig->challengeData&~(3u<<(index*2)))|(2u<<(index*2));
 		}
 		else if(result*kFrameTime<=chal->bronzeTime+kStartGameDelaySeconds)
 		{
-			if((gConfig->challengeData&(3<<(index*2)))<(1<<(index*2)))
-				gConfig->challengeData=(gConfig->challengeData&~(3<<(index*2)))|(1<<(index*2));
+			if((gConfig->challengeData&(3u<<(index*2)))<(1u<<(index*2)))
+				gConfig->challengeData=(gConfig->challengeData&~(3u<<(index*2)))|(1u<<(index*2));
 		}
 	}
 	if(gConfig->challengeData!=oldChallengeData)
@@ -104,7 +108,11 @@ void RunChallenge(tChallenge *chal,int index)
 					if(HasChallengeRequirements(car->challengeRequirements,gConfig->challengeData)>HasChallengeRequirements(car->challengeRequirements,oldChallengeData))
 					{
 						float startTime=TimeGetSeconds();									
-						while((GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc)));
+						while((GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc))){
+#ifdef REDLINE_PORTABLE_UI
+                            SystemPoll(false);
+#endif
+                        }
 						float curTime;				
 						
 						do{	
@@ -118,6 +126,10 @@ void RunChallenge(tChallenge *chal,int index)
 							InterfaceCarSelectionRender(curTime,&i,1,0,kCarSelectionDisplayMode,0,0,0,0,0,0);
 							gMapEnv=oldMapEnv;
 							gEnvironment=oldEnv;
+#ifdef REDLINE_PORTABLE_UI
+                            int browserKey=0;GetKeyInput(&browserKey);
+                            if(browserKey==kInterfaceKeyReturn||browserKey==kInterfaceKeyEnter||browserKey==kInterfaceKeyEsc)break;
+#endif
 						}while(!(GetInterfaceKey(kInterfaceKeyReturn)||GetInterfaceKey(kInterfaceKeyEnter)||GetInterfaceKey(kInterfaceKeyEsc)));
 						FlushKeys();
 					}
@@ -152,6 +164,7 @@ int InterfaceRunChallengeMenu(tChallenge *chal,int index)
 				RunChallenge(chal,index);
 				break;
 			case kShowReplayItem:
+#ifndef REDLINE_PORTABLE_UI
 				LogLoad(chal->replay,&gInterfaceGInfo);
 				gGameEnd=false;
 				gGameInfo=&gInterfaceGInfo;
@@ -181,11 +194,13 @@ int InterfaceRunChallengeMenu(tChallenge *chal,int index)
 				gFrameCount=gReplayOldFrameCount;
 				RunReplay();
 				SoundSilence();
-				FlushKeys();			
+				FlushKeys();
+#endif
 				break;
 		}
 	//	menu.initialSelection=sel;
 	}while(sel==kTryChallengeItem||sel==kShowReplayItem);
+    InterfaceDisposeMenu(&menu);return sel;
 }
 
 
@@ -193,6 +208,9 @@ void InterfaceChallenge()
 {
 	tChallengeList *cList=(tChallengeList*)FileGetParsedDataPtr(FileGetReference(kChallengeListFileName),kParserTypeChallengeList,sizeof(tChallengeList));
 	
+#ifdef REDLINE_PORTABLE_UI
+    if(cList->numChallenges<1||cList->numChallenges>16)throw std::runtime_error("Unsupported challenge count");
+#endif
 	tInterfaceMenuDescribtion menu;
 	InterfaceInitMenu(&menu,cList->numChallenges,"Select a Challenge");
 
@@ -210,12 +228,12 @@ void InterfaceChallenge()
 				menu.items[i].flags|=kInterfaceMenuItemDisabled;
 			else
 				menu.items[i].flags&=~kInterfaceMenuItemDisabled;
-			if((gConfig->challengeData&(3<<(i*2)))==(3<<(i*2)))
-				sprintf(menu.items[i].label,"%s \255goldmedal.pct\255",cList->challenges[i].name);
-			else if((gConfig->challengeData&(2<<(i*2)))==(2<<(i*2)))
-				sprintf(menu.items[i].label,"%s \255silvermedal.pct\255",cList->challenges[i].name);
-			else if((gConfig->challengeData&(1<<(i*2)))==(1<<(i*2)))
-				sprintf(menu.items[i].label,"%s \255bronzemedal.pct\255",cList->challenges[i].name);
+			if((gConfig->challengeData&(3u<<(i*2)))==(3u<<(i*2)))
+				snprintf(menu.items[i].label,sizeof(menu.items[i].label),"%s \255goldmedal.pct\255",cList->challenges[i].name);
+			else if((gConfig->challengeData&(2u<<(i*2)))==(2u<<(i*2)))
+				snprintf(menu.items[i].label,sizeof(menu.items[i].label),"%s \255silvermedal.pct\255",cList->challenges[i].name);
+			else if((gConfig->challengeData&(1u<<(i*2)))==(1u<<(i*2)))
+				snprintf(menu.items[i].label,sizeof(menu.items[i].label),"%s \255bronzemedal.pct\255",cList->challenges[i].name);
 			else
 				strcpy(menu.items[i].label,cList->challenges[i].name);
 		}

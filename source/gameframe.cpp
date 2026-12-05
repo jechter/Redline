@@ -318,8 +318,8 @@ void CheckPointPass(tGameEntity *entity)
 	tCarPhysics *phys=(tCarPhysics*)entity->physics;
 #ifdef REDLINE_PORTABLE
 	// Wrong-way loops can make lap less than -1; never index passTimes with it.
-	if(phys->lap<0||phys->lap>=kMaxLaps+2||phys->checkPoint<0||phys->checkPoint>=kNumCheckPoints
-		||phys->lapCount<0||phys->lapCount>kMaxLaps)return;
+	if(phys->checkPoint<0||phys->checkPoint>=kNumCheckPoints||phys->lapCount<0
+        ||(gGameInfo->numLaps!=-1&&(phys->lap<0||phys->lap>=kMaxLaps+2||phys->lapCount>kMaxLaps)))return;
 #else
 	if(phys->lap==-1)return;
 #endif

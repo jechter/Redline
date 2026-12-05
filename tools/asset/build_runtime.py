@@ -18,7 +18,7 @@ def main():
     for e in entries:
         name=e['name'].encode('mac_roman')
         payload=None
-        if Path(e['name']).suffix in resident:
+        if Path(e['name']).suffix in resident or e['name']=='credits.txt':
             payload=decode(data[e['offset']:e['offset']+e['packed']],e['unpacked']);count+=1
             hashes[e['name']]=hashlib.sha256(payload).hexdigest()
         output+=struct.pack('<III',len(name),e['unpacked'],len(payload) if payload is not None else 0xffffffff)+name
