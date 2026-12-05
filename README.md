@@ -12,6 +12,8 @@ Original rain/snow, lightning, layered stencil headlights and light sprites are 
 
 See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
 
+Original full throttle, manual gears, camera modes, standard gamepads and the original Controls rebinding screen are enabled. See [input defaults, transmission setup and device limitations](docs/INPUTS.md).
+
 See [Time Trial, Challenges, About and local-progress details](docs/MENU_MODES.md). Challenge demonstrations and Time Trial ghosts/best-lap replays are now enabled; see [replay behavior, storage and fidelity limits](docs/REPLAYS.md).
 
 ## Packages and loading diagnostics
@@ -39,7 +41,7 @@ python3 -m http.server 8080 --directory build/web
 
 Open <http://localhost:8080>. Use the original **Quick Race** flow: select map/direction/laps → Simulation → car/paint → opponents → race. Arrows and Enter navigate; Esc goes back. Original challenge locks remain in place (the Mini is initially available); completing Challenges now earns the original medals/unlocks, saved locally on this browser. Unsupported choices are visibly disabled: the package catalog now includes all 19 cars/tracks and four weather choices, with Simulation and at most one opponent. The original Quick Race menu shows six normal courses; hidden challenge definitions and locked/secret cars retain the original restrictions. The original options support units, HUD transparency, guide signs, sound volume and interface sounds, saved locally when storage is usable.
 
-**F2 / Browser tools** exposes diagnostics, including all 19 stock cars/maps, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, **L** toggles the original drive lights, and **P** pauses. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
+**F2 / Browser tools** exposes diagnostics, including all 19 stock cars/maps, one/three-lap races and AI demos; `?diagnostics=1` opens the diagnostic studio directly and `?race=1&demo=1` starts a demo. These are test tools, not replacements for the original menu. In a race, **W/↑** accelerates, **S/↓** brakes, **A/D or ←/→** steers, **Space** is the handbrake, **Shift** is original full throttle, **E / Z (or Q)** shift up/down in manual transmission, **L** toggles lights, and **P** pauses. Select manual in original **Options → Gameplay Options**; rebind in **Options → Controls**. The original full-human/assisted-AI physics and fixed 75 Hz cadence are unchanged.
 Car studio/track inspection remains available: drag to orbit, scroll/pinch to zoom, shift-drag to pan. In the track inspector, use **Focus contact pin** and the slider to inspect the original road-contact routine. A recent browser supporting WebGL 2 is required. Track geometry/textures load on demand and share a page-local GPU cache. Original cached textures now retain their stored resolution and mip chains; S3TC uploads have a CPU RGBA fallback. A few uncached base images still use converted fallback pixels. The explicit `?packages=0` generated-preview control retains its older mip cap. The generated fallback bundle is ~112.9 MiB; deployment now additionally includes the ~204 MiB original package, with the other track and audio demand-loaded instead of downloading the full 214 MB package. Audio is fetched separately only after sound is enabled; generated audio adds about 9 MiB to the deployable bundle. Asset generation remains an offline build step. Changing tracks restarts a running race; failed downloads retain the prior track and can be retried.
 
 **Rendering:** opaque texels in alpha materials now write depth, while soft-alpha triangles are sorted globally back-to-front. This fixes inner wheel faces showing through the outer rim/sidewall without changing wheel transforms. Explicit alpha-test and force-opaque face flags are preserved.
@@ -48,7 +50,7 @@ Car studio/track inspection remains available: drag to orbit, scroll/pinch to zo
 
 **Original in-game UI:** the authored font, gauge faces/pointers, gauge selection, overview, race text, countdown, pause, results and escape displays run from the original C++ routines through a narrow WebGL drawing adapter. The canvas uses the original default 4:3 proportions; the default speedometer is MPH, as in the stock config. **Esc** opens the original Exit/Cancel/Retry display; use arrows and Enter. Exit returns to the original main menu for menu-started races. The former DOM/canvas HUD and pedal bars have been removed. Original exhaust/tire smoke, dust and collision sparks use a separate cosmetic random stream; the Presentation panel can disable them. Click **Enable sound** (or press **M** while racing) to unlock original engine/hall, skid, wind and crash samples. Volume and mute are explicit; audio stops on pause, focus loss and leaving the race. Horn/turbo/music and exact legacy mixer parity are not restored.
 
-Race choices and clean manual personal-best laps are saved locally on this browser/origin. Times are separated by car, track, direction and opponent setup; AI demos do not qualify. The **Local profile** panel reports storage failures and can clear only Redline’s saves. This is not a verified leaderboard or restored original progression. Explicit URL choices override saved settings; reloading normally returns to the original main menu rather than automatically driving. Original-menu preferences use a separate, source-bound local save; unavailable/corrupt/unknown storage is not overwritten.
+Race choices and clean human-driven personal-best laps are saved locally on this browser/origin. Times are separated by car, track, direction and opponent setup; AI demos do not qualify. The **Local profile** panel reports storage failures and can clear only Redline’s saves. This is not a verified leaderboard or restored original progression. Explicit URL choices override saved settings; reloading normally returns to the original main menu rather than automatically driving. Original-menu preferences use a separate, source-bound local save; unavailable/corrupt/unknown storage is not overwritten.
 
 In AgentsInTheCloud, start the HTTP server in a tmux session and open port 8080 in a Browser view. Serve **only `build/web`**, not the repository or private SDK/reference directories.
 
@@ -82,6 +84,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 
 ```sh
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_replays.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_inputs.cjs
 # Generate the controlled ghost fixture before browser_ghosts.cjs:
 mkdir -p build/proof
 build/native/replay_runtime_test data.redplug build/proof/fixture-personal-ghost.redlog

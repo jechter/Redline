@@ -580,13 +580,26 @@ void FFBResponse()
 }
 
 
+#endif // force feedback remains a platform service
+#ifdef REDLINE_PORTABLE
+#include "../platform/camera_runtime.h"
+#define GetInterfaceKey PortableCameraInterfaceKey
+#define RandomFl PortableCameraRandom
+#define RandomProb(prob) (PortableCameraRandom(0,1)<(prob))
+#endif
 tVector3 gCameraViewPos;
 
 void GetNewTripod(tGameEntity *cameraViewEntity)
 {
 	float side=RandomProb(0.5)?-1:1;
 	float speed;
-	gCameraEntity->pos=RoadGetNextWaypoint(cameraViewEntity->pos,&cameraViewEntity->lastRoadIndex,&side,&speed,((gCameraEntity->lastRoadIndex<cameraViewEntity->lastRoadIndex)^gGameInfo->reverse)?100:-100)+Vector(0,RandomFl(4,13),0);
+	#ifdef REDLINE_PORTABLE
+    int localRoadIndex=cameraViewEntity->lastRoadIndex;
+    int* cameraRoadIndex=&localRoadIndex;
+#else
+    int* cameraRoadIndex=&cameraViewEntity->lastRoadIndex;
+#endif
+	gCameraEntity->pos=RoadGetNextWaypoint(cameraViewEntity->pos,cameraRoadIndex,&side,&speed,((gCameraEntity->lastRoadIndex<cameraViewEntity->lastRoadIndex)^gGameInfo->reverse)?100:-100)+Vector(0,RandomFl(4,13),0);
 }
 
 
@@ -696,7 +709,11 @@ return;
 
 	if(gCameraMode==kCameraCockpit||gCameraMode==kCameraLeftWheel||gCameraMode==kCameraCockpitCarHidden&&!(gFrameCount*kFrameTime<1.5&&!gReplay))
 	{
-		MemoryMove(gCameraEntity->dir,cameraViewEntity->dir,sizeof(tMatrix4));
+		#ifdef REDLINE_PORTABLE
+        MemoryMove(gCameraEntity->dir,cameraViewEntity->dir,sizeof(tMatrix3));
+#else
+        MemoryMove(gCameraEntity->dir,cameraViewEntity->dir,sizeof(tMatrix4));
+#endif
 		if((gCameraMode==kCameraCockpit||gCameraMode==kCameraCockpitCarHidden)&&gCameraReverse)
 		{
 			*MatrixGetXVector(gCameraEntity->dir)=-*MatrixGetXVector(gCameraEntity->dir);
@@ -722,6 +739,12 @@ return;
 }
 
 
+#ifdef REDLINE_PORTABLE
+#undef GetInterfaceKey
+#undef RandomFl
+#undef RandomProb
+#endif
+#ifndef REDLINE_VEHICLE_LAB
 void MoveGhostCar()
 {
 	if(gGameInfo->numLaps!=-1)	

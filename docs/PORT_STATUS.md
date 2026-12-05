@@ -521,3 +521,10 @@ Time Trial, Challenges and About are now enabled through their original C++ flow
 ## Milestone 19 — recorded demonstrations and personal ghosts
 
 Original stock challenge logs now decode and play through replay-aware physics, with looping, original Replay HUD, pause and direct Escape return. Human Time Trial best laps produce non-colliding additive ghosts and locally saved recordings; leaving Time Trial can play the available best recording. Native and JS both exclude playback from PB/medal credit. Bounded packet parsing/capture and transactional IndexedDB storage replace unsafe legacy copying, without networking/SDK dependencies or changes to live force equations/wheel transforms. All 12 stock recordings run through complete native/wasm loops; focused browser and isolation tests pass. Automatic replay camera choreography and background replay integration remain unfinished. See [REPLAYS.md](REPLAYS.md).
+
+
+## Milestone 20 — original driving controls and cameras
+
+Original full throttle/kickdown, manual transmission/clutch and neutral/reverse shifting, horn/indicators, camera/look-back/replay-view controls are connected. Standard gamepads provide independent pedals and original menu navigation; original Controls rebinding and Gameplay transmission/default-camera preferences now persist locally. Camera calculation uses isolated state/RNG and a local road index; a portable-only matrix-copy bounds fix avoids the original cockpit overwrite. Browser/OS media and network services remain excluded; arbitrary wheel calibration/FFB and automatic replay-camera choreography remain unported. See [INPUTS.md](INPUTS.md).
+
+Sanitized CTest 26/26, stock native/wasm input integration, unchanged bounded physics traces, and focused browser input/menu/UI/replay/ghost checks pass. Browser checks cover actual manual launch, quick/held shifts, remap/reload, simultaneous controller pedals, disconnect/blur, escape-dialog controller navigation and touch full throttle after remapping.

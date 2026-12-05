@@ -17,7 +17,7 @@ set(REDLINE_CORE_SOURCES
     source/environment.cpp source/gameinitexit.cpp source/gameframe.cpp source/carphysics.cpp source/tire.cpp source/controls.cpp
     source/particles.cpp source/tracks.cpp source/ai.cpp source/collision.cpp source/random.cpp source/entities.cpp
     platform/runtime_assets.cpp platform/redplug.cpp platform/texture_decode.cpp tools/asset/lzrw3a.cpp platform/road_runtime.cpp
-    platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp platform/weather_runtime.cpp platform/replay_runtime.cpp
+    platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp platform/camera_runtime.cpp platform/weather_runtime.cpp platform/replay_runtime.cpp
     platform/ui_draw.cpp platform/menu_runtime.cpp source/challenges.cpp source/interface.cpp source/interfaceoptions.cpp source/carselection.cpp source/mapselection.cpp source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp)
 set_source_files_properties(source/controls.cpp PROPERTIES COMPILE_DEFINITIONS REDLINE_PORTABLE_UI_INPUT=1)
 set_source_files_properties(source/challenges.cpp source/interface.cpp source/interfaceoptions.cpp source/carselection.cpp source/mapselection.cpp source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp
@@ -39,7 +39,7 @@ if(EMSCRIPTEN)
         "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']" -sDISABLE_EXCEPTION_CATCHING=0 -sENVIRONMENT=web)
     option(REDLINE_BUILD_WASM_TESTS "Build Node wasm integration tests" OFF)
     if(REDLINE_BUILD_WASM_TESTS)
-        foreach(TEST replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime)
+        foreach(TEST input_runtime replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime)
             add_executable(${TEST}_node tests/${TEST}_test.cpp)
             target_link_libraries(${TEST}_node PRIVATE redline_definitions)
             target_compile_options(${TEST}_node PRIVATE -UNDEBUG -fexceptions -ffp-contract=off)
@@ -52,6 +52,7 @@ if(EMSCRIPTEN)
     endif()
     configure_file(browser/index.html index.html COPYONLY)
     configure_file(browser/app.js app.js COPYONLY)
+    configure_file(browser/input.js input.js COPYONLY)
     configure_file(browser/load_profile.js load_profile.js COPYONLY)
     configure_file(browser/packages.js packages.js COPYONLY)
     configure_file(browser/profile.js profile.js COPYONLY)
@@ -65,10 +66,11 @@ else()
     endif()
     find_program(REDLINE_NODE_EXECUTABLE NAMES node)
     if(REDLINE_NODE_EXECUTABLE)
+        add_test(NAME input_normalization COMMAND "${REDLINE_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/input_test.cjs")
         add_test(NAME package_bridge COMMAND "${REDLINE_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/packages_test.cjs")
         add_test(NAME profile_logic COMMAND "${REDLINE_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/profile_test.cjs")
     endif()
-    foreach(TEST replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode)
+    foreach(TEST input_runtime replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode)
         add_executable(${TEST}_test tests/${TEST}_test.cpp)
         target_link_libraries(${TEST}_test PRIVATE redline_definitions)
         target_compile_options(${TEST}_test PRIVATE -UNDEBUG)

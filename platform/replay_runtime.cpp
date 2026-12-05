@@ -8,6 +8,7 @@
 #include "roads.h"
 #include "environment.h"
 #include "config.h"
+#include "camera_runtime.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -96,6 +97,7 @@ void PortableRecordFrame(){auto* e=PortableVehicle();if(!e||gReplay||gGameInfo->
  auto shortVec=[&](int offset,tVector3 vec,float scale){for(int n=0;n<3;n++)put16(b+offset+n*2,int(std::clamp((&vec.x)[n]*scale,-32767.f,32767.f)));};shortVec(20,v,255);shortVec(26,a,255);shortVec(32,*MatrixGetZVector(e->dir),32767);shortVec(38,*MatrixGetYVector(e->dir),32767);shortVec(44,rz,32767);shortVec(50,Vector(0,1,0),32767);
  b+=56;b[0]=p->lightFlags;b[1]=std::clamp(int(p->rpm*255/10000),0,255);b[2]=std::clamp(int(p->throttle*255),0,255);b[3]=std::clamp(int((gFrameCount*kFrameTime-p->lastGearSwitch)*255),0,255);b[4]=std::clamp(int(p->handbrake*255),0,255);put16(b+6,int(p->damage));b[8]=int(std::clamp(p->steering,-1.f,1.f)*127);
  for(int w=0;w<p->car.numWheels;w++){auto& wheel=p->wheels[w];auto* q=b+9+w*5;q[0]=int(std::fmod(wheel.rotation*(255/(2*PI)),256.f))&255;q[1]=std::clamp(int(wheel.glow*255),0,255);q[2]=int(std::clamp(wheel.angularVelo,-127.f,127.f));q[3]=int(std::clamp(wheel.slipVelo,-127.f,127.f));q[4]=wheel.surfaceType;}
+ auto* camera=PortableCamera();putfl(packet.bytes.data()+96,camera->pos.x);putfl(packet.bytes.data()+100,camera->pos.y);putfl(packet.bytes.data()+104,camera->pos.z);
  live->packets.push_back(packet);e->lastPacketSaved=gFrameCount;e->lastVeloSaved=e->velo;e->lastRZSaved=rz;e->lastDirZSaved=*MatrixGetZVector(e->dir);
 }
 void CarMotionEntity(tGameEntity*);

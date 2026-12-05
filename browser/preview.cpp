@@ -15,6 +15,8 @@
 #include "vehicle_runtime.h"
 #include "fixed_step.h"
 #include "replay_runtime.h"
+#include "camera_runtime.h"
+#include "renderframe.h"
 #include "effects_runtime.h"
 #include "roads.h"
 #include "render_policy.h"
@@ -52,6 +54,8 @@ static unsigned runtimeDefinitions=0;
 static size_t probeDraw=SIZE_MAX;
 static float probeResult[10]={};
 static redline::FixedStepClock driveClock;
+extern int gAxisSteering,gAxisThrottleBrake;
+static bool originalCamera=false;
 static bool driveRunning=false,drivePaused=false,driveFault=false;
 static int driveCars[2]={0,-1},drivePaint[2]={0,0},selectedTrack=0;
 static bool menusInitialized=false,menusScheduled=false,menusClosed=false;static std::string menuError;
@@ -183,7 +187,7 @@ static void render() {
     if(driveRunning){
         double now=emscripten_get_now();double elapsed=lastDriveTime?(now-lastDriveTime)/1000:0;lastDriveTime=now;
         if(!drivePaused&&activeScene==101){
-            try{driveClock.advance(elapsed,[]{PortableVehicleTick();});}
+            try{driveClock.advance(elapsed*(gReplay&&GetButtonInput(kInputChat)?.25:1),[]{PortableVehicleTick();});}
             catch(const std::exception& e){drivePaused=true;driveFault=true;runtimeError=e.what();PortableSetVehicleInput({});driveClock.suspend();}
         }
     }
@@ -196,12 +200,14 @@ static void render() {
     tVector3 at=target;float angle=yaw;
     if(activeScene==101&&vehicle){at=vehicle->pos+Vector(0,.75f,0);auto z=*MatrixGetZVector(vehicle->dir);angle+=std::atan2(z.x,z.z)+float(PI);}
     tVector3 eye=at+Vector(std::sin(angle)*std::cos(pitch),std::sin(pitch),std::cos(angle)*std::cos(pitch))*distance;
-    float view[16],projection[16];lookAt(view,eye,at);perspective(projection,float(width)/height);
+    float view[16],projection[16];lookAt(view,eye,at);
+    if(activeScene==101&&vehicle&&originalCamera){auto* camera=PortableCamera();eye=camera->pos;auto right=-*MatrixGetXVector(const_cast<float(*)[3]>(camera->dir)),up=*MatrixGetYVector(const_cast<float(*)[3]>(camera->dir)),back=-*MatrixGetZVector(const_cast<float(*)[3]>(camera->dir));float m[]={right.x,up.x,back.x,0,right.y,up.y,back.y,0,right.z,up.z,back.z,0,-(right*eye),-(up*eye),-(back*eye),1};std::copy(m,m+16,view);}
+    perspective(projection,float(width)/height);
     soundEye=eye;soundRight=Vector(view[0],view[4],view[8]);
     if(activeScene>=100)skyRenderer.render(view,float(width)/height,textures);
     if(activeScene==101&&vehicle){
         tMatrix3 camera;*MatrixGetXVector(camera)=-Vector(view[0],view[4],view[8]);*MatrixGetYVector(camera)=Vector(view[1],view[5],view[9]);*MatrixGetZVector(camera)=-Vector(view[2],view[6],view[10]);
-        PortableEffectsCamera(eye,vehicle->velo,camera);soundCameraVelocity=vehicle->velo;
+        auto cameraVelocity=originalCamera?PortableCamera()->velo:vehicle->velo;PortableEffectsCamera(eye,cameraVelocity,camera);soundCameraVelocity=cameraVelocity;
         float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};weatherLights.lightning(identity,projection);
     }
     glUseProgram(program);
@@ -229,6 +235,7 @@ static void render() {
         bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
         bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
         if(d.scene==100&&d.envFlags&&gEnvironment&&!(d.envFlags&gEnvironment->envFlags))continue;
+        if(originalCamera&&gCameraMode==kCameraCockpitCarHidden&&actor&&d.actor==gReplayViewedEntityID)continue;
         if(!visible||(activeScene==101&&probeDraw<draws.size()&& &d==&draws[probeDraw]))continue;
         PreparedDraw item{};item.source=&d;
         tMatrix4 model;tMatrix3 normals;std::memcpy(model,d.model,sizeof(model));std::memcpy(normals,d.normal,sizeof(normals));
@@ -430,6 +437,17 @@ EMSCRIPTEN_KEEPALIVE int rl_race_draw_count(int actor){
     if(actor<0||actor>1)return 0;
     return int(std::count_if(draws.begin(),draws.end(),[&](const Draw& d){return d.actor==actor;}));
 }
+EMSCRIPTEN_KEEPALIVE void rl_control_buttons(unsigned mask){PortableSetControlButtons(mask);}
+EMSCRIPTEN_KEEPALIVE int rl_control_button(int id){return GetButtonInput(id);}
+EMSCRIPTEN_KEEPALIVE void rl_control_clear(){PortableClearControlInput();for(int i=1;i<kInterfaceNumKeys;i++)redline::ui::Held(i,false);}
+EMSCRIPTEN_KEEPALIVE int rl_control_axes(float steer,float combined,float gas,float brake,int separate){return PortableSetControlAxes(steer,combined,gas,brake,separate!=0);}
+EMSCRIPTEN_KEEPALIVE void rl_interface_held(int key,int down){redline::ui::Held(key,down!=0);}
+EMSCRIPTEN_KEEPALIVE void rl_transmission(int automatic){PortableSetTransmission(automatic!=0);}
+EMSCRIPTEN_KEEPALIVE void rl_original_camera(int enabled){originalCamera=enabled!=0;}
+EMSCRIPTEN_KEEPALIVE const float* rl_control_state(){static float out[12];auto* e=PortableVehicle();if(!e)return nullptr;auto* p=static_cast<tCarPhysics*>(e->physics);float v[]={float(gConfig->automatic),float(p->gear),p->throttle,p->clutch,float(p->lightFlags),float(gAxisSteering),float(gAxisThrottleBrake),float(gCameraMode),float(gCameraReverse),float(gReplayViewedEntityID),GetAxisInput(kInputThrottleAxis),GetAxisInput(kInputBrakeAxis)};std::copy(v,v+12,out);return out;}
+EMSCRIPTEN_KEEPALIVE const char* rl_horn_sample(int actor){auto* e=PortableRaceCar(actor);if(!e)return "";int ref=static_cast<tCarPhysics*>(e->physics)->car.hornSample;if(ref<=0)ref=FileGetReference("horn.wav");return ref>=0?FileGetName(ref):"";}
+EMSCRIPTEN_KEEPALIVE float rl_horn_pitch(int actor){auto* e=PortableRaceCar(actor);return e?static_cast<tCarPhysics*>(e->physics)->car.hornPitch+1:1;}
+EMSCRIPTEN_KEEPALIVE int rl_light_flags(int actor){auto* e=PortableRaceCar(actor);return e?static_cast<tCarPhysics*>(e->physics)->lightFlags:0;}
 EMSCRIPTEN_KEEPALIVE void rl_drive_input(int mask){PortableSetVehicleInput({bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16),bool(mask&32)});}
 EMSCRIPTEN_KEEPALIVE void rl_drive_pause(int paused){drivePaused=paused;gPaused=paused;driveClock.suspend();lastDriveTime=0;}
 EMSCRIPTEN_KEEPALIVE const char* rl_drive_fault(){return driveFault?runtimeError.c_str():"";}
@@ -457,6 +475,10 @@ EMSCRIPTEN_KEEPALIVE const int* rl_menu_input_trace(){return redline::menus::Inp
 EMSCRIPTEN_KEEPALIVE void rl_menu_input(int key,int character,int down){redline::menus::Inject(key,char(character),down!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_blur(int hidden){redline::menus::Blur(hidden!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_race_end(){redline::menus::RaceEnded();}
+EMSCRIPTEN_KEEPALIVE const int* rl_bindings(){if(!menusInitialized){redline::menus::Init();menusInitialized=true;}return redline::menus::Bindings();}
+EMSCRIPTEN_KEEPALIVE const char* rl_binding_name(int action){return redline::menus::BindingName(action);}
+EMSCRIPTEN_KEEPALIVE int rl_binding_set(int action,int key,const char* name,int pad){return redline::menus::SetBinding(action,key,name,pad);}
+EMSCRIPTEN_KEEPALIVE void rl_binding_capture(int action,const char* code){redline::menus::CaptureBinding(action,code);}
 EMSCRIPTEN_KEEPALIVE const int* rl_menu_progress(){return redline::menus::Progress();}
 EMSCRIPTEN_KEEPALIVE int rl_menu_restore_progress(const int* data,int count){return redline::menus::RestoreProgress(data,count);}
 EMSCRIPTEN_KEEPALIVE int rl_session_kind(){return gReplay?3:gGameInfo?(gGameInfo->maxTime>0?2:gGameInfo->numLaps==-1?1:0):0;}
@@ -642,6 +664,7 @@ EMSCRIPTEN_KEEPALIVE int rl_draw(int mesh,int first,int count,int tex,int light,
     MatrixTranslate(d.model,transform[0],transform[1],transform[2]);draws.push_back(d);return 1;
 }
 EMSCRIPTEN_KEEPALIVE void rl_camera(int scene,float a,float b,float zoom,float x,float y,float z) {
+    if(scene==101)originalCamera=false;
     activeScene=scene;yaw=a;pitch=std::clamp(b,-1.45f,1.45f);distance=std::clamp(zoom,.3f,2000.f);target=Vector(x,y,z);
 }
 EMSCRIPTEN_KEEPALIVE unsigned rl_frames() {return frames;}

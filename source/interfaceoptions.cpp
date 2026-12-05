@@ -27,7 +27,6 @@
 #include "renderframe.h"
 #include "music.h"
 
-#ifndef REDLINE_PORTABLE_UI
 #define kNumControlOptions 14
 
 void InterfaceControlOptions()
@@ -44,6 +43,9 @@ void InterfaceControlOptions()
 	menu.itemsYPos+=0.1;
 	
 	char itemStrings[kNumControlOptions][32]={"Accelerate","Brake","Steer Left","Steer Right","Handbrake","Full Throttle","Change Camera","Look Backwards","Replay Car View","Pause Game","Shift Up","Shift Down","Horn","Type Message"};
+#ifdef REDLINE_PORTABLE_UI
+    strcpy(itemStrings[13],"Replay Slow Motion");
+#endif
 	for(int i=0;i<kNumControlOptions;i++)
 	{
 		menu.items[i].size*=0.7;
@@ -112,6 +114,7 @@ void InterfaceControlOptions()
 	InterfaceDisposeMenu(&menu);
 }
 
+#ifndef REDLINE_PORTABLE_UI
 #define kNumTauntOptions 10
 void InterfaceTauntOptions()
 {

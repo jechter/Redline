@@ -1,0 +1,5 @@
+const assert=require('node:assert/strict');require('../browser/input.js');const{keyboard,pad}=RedlineInput;
+assert.equal(keyboard(new Set(['ShiftLeft','KeyE','KeyH'])),(1<<5)|(1<<6)|(1<<9));assert.equal(keyboard(new Set(['KeyW','ArrowUp'])),1);
+const buttons=Array.from({length:17},()=>({value:0,pressed:false}));buttons[7]={value:.8};buttons[6]={value:.35};buttons[5]={value:1,pressed:true};const p=pad({connected:true,mapping:'standard',axes:[.54],buttons});assert.ok(p.steer<-.4);assert.equal(p.gas,.8);assert.equal(p.brake,.35);assert.ok(p.mask&(1<<6));assert.equal(pad(null).mask,0);assert.equal(pad({connected:true,mapping:'',axes:[1],buttons}).gas,0);console.log('PASS: keyboard actions, full throttle/shift/horn mapping, standard-gamepad axes/pedals/buttons and unknown/disconnected-device neutrality');
+
+const custom=RedlineInput.primary.map(code=>({key:RedlineInput.hash(code),pad:-1}));custom[6].key=RedlineInput.hash("KeyA");custom[5].key=RedlineInput.hash("ControlRight");assert.equal(keyboard(new Set(["KeyA"]),custom),1<<6);assert.equal(keyboard(new Set(["ShiftLeft"]),custom),0);assert.equal(keyboard(new Set(["ControlRight"]),custom),1<<5);

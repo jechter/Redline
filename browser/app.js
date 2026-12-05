@@ -57,6 +57,9 @@ function withBytes(data, fn) {
   if(!ptr)throw new Error('WebAssembly memory allocation failed');
   try {runtime.HEAPU8.set(new Uint8Array(data),ptr);loadProfile.add('Wasm allocation/copy',performance.now()-started,data.byteLength);return fn(ptr);} finally {runtime._free(ptr);}
 }
+let inputBindings=null,bindingCapture=null,bindingsKey='',bindingsWritable=true,lastPadButtons=[];
+function refreshBindings(){const p=runtime._rl_bindings()/4;inputBindings=Array.from({length:26},(_,i)=>({key:runtime.HEAP32[p+i*2],pad:runtime.HEAP32[p+i*2+1],name:runtime.UTF8ToString(runtime._rl_binding_name(i))}));}
+function finishBinding(code){const capture=bindingCapture;if(!capture)return;const data=new TextEncoder().encode(code+'\0');withBytes(data.buffer,p=>runtime._rl_binding_capture(capture.action,p));bindingCapture=null;refreshBindings();if(bindingsWritable)try{localStorage.setItem(bindingsKey,JSON.stringify({version:1,bindings:inputBindings}));}catch{bindingsWritable=false;}capture.resolve();}
 function currentSettings(){
   const opponent=Number($('opponent').value);
   return {car:scene.cars[car].source,track:scene.tracks[track].source,laps:Number($('laps').value),
@@ -116,7 +119,7 @@ function selectView(next) {
   $('rotate').disabled=view==='drive';
   $('driving').hidden=view!=='drive';canvas.parentElement.classList.toggle('originalRace',view==='drive');
   if(view!=='drive'){sound?.stop();}
-  for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=view==='drive'&&$('driver').value==='1';
+  for(const button of document.querySelectorAll('[data-drive-key],[data-control-action]'))button.disabled=view==='drive'&&$('driver').value==='1';
   $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · M sound · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · M sound · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
   if(view==='drive'&&menuReplay)$('caption').textContent='Original recorded replay · Esc return · P pause · R restart · Drag camera';
   $('contact').hidden=view!=='city';
@@ -149,12 +152,35 @@ function updateProbe(focus) {
 }
 $('probe').oninput=()=>{try{updateProbe(true);}catch(error){fail(error);}};
 $('focusProbe').onclick=()=>{try{updateProbe(true);}catch(error){fail(error);}};
-const driveKeys=new Set();
+const driveKeys=new Set();let touchMask=0,padMask=0,padLast={},padConnected=false,padAwaitRelease=false,padNav={};
 function sendDriveInput(){
-  const held=(...keys)=>keys.some(key=>driveKeys.has(key));
-  runtime._rl_drive_input((held('KeyW','ArrowUp')?1:0)|(held('KeyS','ArrowDown')?2:0)|(held('KeyA','ArrowLeft')?4:0)|(held('KeyD','ArrowRight')?8:0)|(held('Space')?16:0)|(held('KeyL')?32:0));
+  runtime._rl_control_buttons(RedlineInput.keyboard(driveKeys,inputBindings)|padMask|touchMask);
+  for(const [code,key] of [['ArrowUp',1],['ArrowDown',2],['ArrowLeft',3],['ArrowRight',4],['Space',5]])runtime._rl_interface_held(key,(driveKeys.has(code)||(code==='Space'&&((padMask|touchMask)&(1<<4)))||padNav[code]||(code!=='Space'&&(touchMask&(1<<(key-1)))))?1:0);
 }
-function clearDriveInput(){driveKeys.clear();if(runtime)runtime._rl_drive_input(0);document.querySelectorAll('[data-drive-key]').forEach(button=>button.setAttribute('aria-pressed','false'));}
+function clearDriveInput(){driveKeys.clear();touchMask=0;padMask=0;padNav={};if(runtime)runtime._rl_control_clear();document.querySelectorAll('[data-drive-key],[data-control-action]').forEach(button=>button.setAttribute('aria-pressed','false'));}
+function pollGamepad(){
+  if(!runtime||!scene)return;const devices=navigator.getGamepads?.()||[],device=Array.from(devices).find(p=>p?.connected&&p.mapping==='standard'),p=RedlineInput.pad(device,inputBindings);
+  const raw=device?device.buttons.map(b=>b.pressed||b.value>.5):[];
+  if(bindingCapture){const pressed=(!document.hidden&&document.hasFocus())?raw.findIndex((down,i)=>down&&!lastPadButtons[i]):-1;if(pressed>=0)finishBinding('Gamepad:'+pressed);lastPadButtons=raw;padLast=p;return;}lastPadButtons=raw;
+  if(view==='menu'&&!document.hidden&&document.hasFocus()){
+    const actions={accept:6,cancel:8,up:1,down:2,left:3,right:4};for(const [name,key] of Object.entries(actions))if(p[name]&&!padLast[name]){runtime._rl_menu_input(key,0,1);runtime._rl_menu_input(key,0,0);}
+  }else if(view==='drive'){
+    if(document.hidden||!document.hasFocus()){padAwaitRelease=true;padNav={};padMask=0;runtime._rl_control_clear();padLast=p;padConnected=!!device;return;}
+    padNav={ArrowUp:p.up,ArrowDown:p.down,ArrowLeft:p.left,ArrowRight:p.right};
+    if(padAwaitRelease&&!device?.buttons.some(b=>b.pressed||b.value>.02))padAwaitRelease=false;
+    if(runtime._rl_ui_menu_mode()){
+      for(const [name,code] of [['up','ArrowUp'],['down','ArrowDown'],['accept','Enter'],['cancel','Escape']])if(p[name]&&!padLast[name]){originalUIKey(code,true);if(view==='drive')originalUIKey(code,false);padAwaitRelease=true;}
+      padMask=0;padLast=p;padConnected=!!device;return;
+    }
+    const state=driveState(),allowed=!document.hidden&&document.hasFocus()&&!startingDrive;
+    if(p.pause&&!padLast.pause&&allowed)pauseDrive(!state?.[11]);
+    const active=allowed&&!padAwaitRelease&&!driveState()?.[11]&&!runtime._rl_ui_menu_mode();
+    if(active&&device){padMask=p.mask;if((padMask&(1<<11))&&!(padLast.mask&(1<<11)))runtime._rl_original_camera(1);runtime._rl_control_axes(p.steer,p.gas-p.brake,p.gas,p.brake,1);sendDriveInput();}
+    else if(padMask){padMask=0;runtime._rl_control_clear();}
+    if(padConnected&&!device){padMask=0;runtime._rl_control_clear();sendDriveInput();}
+  }
+  padConnected=!!device;padLast=p;
+}
 function driveState(){const ptr=runtime._rl_drive_state();return ptr?Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+14)):null;}
 function pauseDrive(paused){if(view!=='drive'||(!paused&&runtime._rl_ui_menu_mode()))return;clearDriveInput();runtime._rl_drive_pause(paused?1:0);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 async function startDrive(){
@@ -170,14 +196,14 @@ async function startDrive(){
   if(runtime._rl_session_kind()===1){lastGhostGeneration=runtime._rl_ghost_generation();ghostStatus='';try{const bytes=await RedlinePackages.loadGhost(ghostKey());if(bytes&&!withBytes(bytes,p=>runtime._rl_ghost_import(p,bytes.byteLength)))ghostStatus='Saved ghost unavailable for this setup';}catch{ghostStatus='Ghost is session-only · storage unavailable';}}
   sound?.session([car,...(Number($('opponent').value)>=0?[Number($('opponent').value)]:[])]);
   lapCapture={settings:currentSettings(),seen:0};if(!menuSession)saveSelections();
-  selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
+  selectView('drive');runtime._rl_original_camera(1);if(new URLSearchParams(location.search).get('manual')==='1')runtime._rl_transmission(0);$('pauseDrive').textContent='Pause · P';canvas.focus();
   if(document.hidden)pauseDrive(true);
   return true;
   }catch(e){fail(e);return false;}finally{startingDrive=false;trackControls(menuSession);}
 }
 function trackControls(busy){
   for(const id of ['environment','track','studio','city','drive','car','laps','direction','opponent','driver','clearSaves','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
-  for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=busy||(view==='drive'&&$('driver').value==='1');
+  for(const button of document.querySelectorAll('[data-drive-key],[data-control-action]'))button.disabled=busy||(view==='drive'&&$('driver').value==='1');
   if(!busy){$('car').disabled=view==='city';$('rotate').disabled=view==='drive';}
 }
 function trackProbe(spans){
@@ -236,23 +262,25 @@ function originalUIKey(code,down){
   else{const paused=Boolean(driveState()?.[11]);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 }
 window.addEventListener('keydown',event=>{
+  if(bindingCapture){event.preventDefault();if(!event.repeat&&event.code!=='F2')finishBinding(event.code);return;}
   if(event.code==='F2'&&!event.repeat){event.preventDefault();document.body.classList.toggle('showBrowserTools');return;}
   if(view==='menu'){event.preventDefault();if(!menuAudioAttempted){menuAudioAttempted=true;sound?.enable();}const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,event.key.length===1&&event.key.charCodeAt(0)<128?event.key.charCodeAt(0):0,1);return;}
   if(view!=='drive'||switchingTrack||/^(INPUT|SELECT)$/.test(event.target.tagName))return;
+  const actionMask=RedlineInput.keyboard(new Set([event.code]),inputBindings);
   if(event.code==='Escape'||runtime._rl_ui_menu_mode()){event.preventDefault();clearDriveInput();if(uiKeyCodes[event.code]&&!event.repeat){uiKeysHeld.add(event.code);originalUIKey(event.code,true);}return;}
-  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyL'].includes(event.code)){event.preventDefault();driveKeys.add(event.code);sendDriveInput();}
-  if(!event.repeat&&event.code==='KeyM'){event.preventDefault();$('soundToggle').click();}
-  if(!event.repeat&&event.code==='KeyR'){event.preventDefault();startDrive();}
-  if(!event.repeat&&event.code==='KeyP'){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
+  if(actionMask){event.preventDefault();driveKeys.add(event.code);if(actionMask&(1<<11))runtime._rl_original_camera(1);sendDriveInput();}
+  if(!event.repeat&&event.code==='KeyM'&&!actionMask){event.preventDefault();$('soundToggle').click();}
+  if(!event.repeat&&event.code==='KeyR'&&!actionMask){event.preventDefault();startDrive();}
+  if(!event.repeat&&(actionMask&(1<<12))){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
 });
 window.addEventListener('keyup',event=>{if(view==='menu'){const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,0,0);return;}if(uiKeysHeld.delete(event.code)&&runtime&&view==='drive')originalUIKey(event.code,false);if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
 window.addEventListener('blur',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(1);if(runtime)for(const code of uiKeysHeld)runtime._rl_ui_key(uiKeyCodes[code],0);uiKeysHeld.clear();if(view==='drive')pauseDrive(true);});
 window.addEventListener('focus',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(0);});
 document.addEventListener('visibilitychange',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(document.hidden?1:0);if(document.hidden&&view==='drive')pauseDrive(true);});
-for(const button of document.querySelectorAll('[data-drive-key]')){
+for(const button of document.querySelectorAll('[data-drive-key],[data-control-action]')){
   button.style.touchAction='none';
-  button.onpointerdown=event=>{event.preventDefault();button.setPointerCapture(event.pointerId);driveKeys.add(button.dataset.driveKey);button.setAttribute('aria-pressed','true');sendDriveInput();};
-  button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{driveKeys.delete(button.dataset.driveKey);button.setAttribute('aria-pressed','false');if(runtime)sendDriveInput();};
+  button.onpointerdown=event=>{event.preventDefault();button.setPointerCapture(event.pointerId);const action=button.dataset.controlAction===undefined?RedlineInput.keys[button.dataset.driveKey]:Number(button.dataset.controlAction);touchMask|=1<<action;if(action===11)runtime._rl_original_camera(1);button.setAttribute('aria-pressed','true');sendDriveInput();};
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{const action=button.dataset.controlAction===undefined?RedlineInput.keys[button.dataset.driveKey]:Number(button.dataset.controlAction);touchMask&=~(1<<action);button.setAttribute('aria-pressed','false');if(runtime)sendDriveInput();};
 }
 const pointers = new Map(); let lastPinch=0;
 canvas.onpointerdown=e=>{if(view==='menu'){canvas.focus();if(!menuAudioAttempted){menuAudioAttempted=true;sound?.enable();}return;}canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);};
@@ -273,11 +301,11 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime)return;distan
 let previous=performance.now();
 function animate(now) {
   if(runtime&&auto&&view!=='drive'&&!document.hidden) {yaw+=(Math.min(now-previous,50)/1000)*.25;camera();}
-  previous=now;requestAnimationFrame(animate);
+  pollGamepad();previous=now;requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=replays19-final',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=inputs20',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -304,7 +332,9 @@ requestAnimationFrame(animate);
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==(packageBridge?packageBridge.nameAt(runtime._rl_track_source(i)):runtime.UTF8ToString(runtime._rl_track_source(i)))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   if(!packageMode){profileStorageKey+='.generated';menuPrefsKey+='.generated';}
   if(plugins.length){profileStorageKey=RedlineProfile.KEY+'.packages.'+scene.source_sha256;menuPrefsKey+='.'+scene.source_sha256;}
-  progressKey=profileStorageKey+'.progress18';
+  progressKey=profileStorageKey+'.progress18';bindingsKey=menuPrefsKey+'.bindings20';refreshBindings();
+  try{const raw=localStorage.getItem(bindingsKey);if(raw){const data=JSON.parse(raw);if(data.version!==1||!Array.isArray(data.bindings)||data.bindings.length!==26||data.bindings.some(b=>!Number.isInteger(b.key)||b.key<0||b.key>2147483647||!Number.isInteger(b.pad)||b.pad< -1||b.pad>63||typeof b.name!=='string'||new TextEncoder().encode(b.name).length>31))throw new Error('Unsupported bindings');for(const [i,b] of data.bindings.entries()){const bytes=new TextEncoder().encode(b.name+'\0');if(!withBytes(bytes.buffer,p=>runtime._rl_binding_set(i,b.key,p,b.pad)))throw new Error('Invalid binding');}refreshBindings();}}catch{bindingsWritable=false;}
+
   localProfile=new RedlineProfile.Profile(scene,()=>({getItem:key=>localStorage.getItem(key===RedlineProfile.KEY?profileStorageKey:key),setItem:(key,value)=>localStorage.setItem(key===RedlineProfile.KEY?profileStorageKey:key,value),removeItem:key=>localStorage.removeItem(key===RedlineProfile.KEY?profileStorageKey:key)}));const startup={...localProfile.settings};
   for(const [key,items] of [['track',scene.tracks],['car',scene.cars]])if(params.has(key)){
     const index=Number(params.get(key));if(Number.isInteger(index)&&items[index])startup[key]=items[index].source;
@@ -420,7 +450,7 @@ function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selec
   menuSession=true;try{const raw=localStorage.getItem(progressKey);if(raw){const p=JSON.parse(raw);if(p.version!==1||p.source!==scene.source_sha256||!Array.isArray(p.data)||p.data.length!==33||p.data.some(x=>!Number.isInteger(x)||x<-2147483648||x>2147483647)||!withBytes(new Int32Array(p.data).buffer,ptr=>runtime._rl_menu_restore_progress(ptr,33)))throw new Error('Unsupported/corrupt progress');}}catch{progressWritable=false;}
   document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
     const raw=localStorage.getItem(menuPrefsKey);
-    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
+    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6&&p.values.length!==8)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
   }catch{menuPrefsWritable=false;}
 
 }}
@@ -433,14 +463,15 @@ async function menuTick(){
   const p=runtime._rl_menu_input_trace()/4,t=Array.from(runtime.HEAP32.subarray(p,p+7));
   $('inputDebug').textContent=`Menu: ${runtime.UTF8ToString(runtime._rl_menu_title())} (status ${status})\nKeys queued/read: ${t[0]}/${t[1]}; pending: ${t[6]}; last queued/read: ${t[4]}/${t[5]}\nFlushes: ${t[2]}; focus changes: ${t[3]}; focused: ${document.hasFocus()}\n${inputEvents.join('\n')}`;
  }
- const values=Array.from({length:6},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
+ const values=Array.from({length:8},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
  const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem(menuPrefsKey,encoded);}catch{menuPrefsWritable=false;}}
  if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+10));if(!q[0]||q[1]===menuLastRequest)return;
  // Acknowledgement is consumed only when the suspended C++ loop resumes.
  // Never execute the same asset/race handoff twice in that interval.
  menuLastRequest=q[1];menuRequestBusy=true;
  try{
-  if(q[0]===2)await ensurePaint(q[2],q[3]);
+  if(q[0]===4)await new Promise(resolve=>{bindingCapture={action:q[2],resolve};});
+  else if(q[0]===2)await ensurePaint(q[2],q[3]);
   else if(q[0]===1||q[0]===3){
    menuReplay=q[0]===3;
    await ensureTrack(q[6]);await ensureEnvironment(q[6],q[9]);if(!runtime._rl_environment_select(q[9]))throw new Error('Menu weather unavailable');await ensurePaint(q[2],q[3]);if(q[4]>=0)await ensurePaint(q[4],q[5]);

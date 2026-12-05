@@ -104,7 +104,7 @@ void BlendFunc(unsigned source,unsigned dest){state.src=int(source);state.dst=in
 void BlendColor(float r,float g,float b,float a){state.blend={r,g,b,a};}
 void BeginFrame(int width,int height,double time){state=State{};matrices.clear();attributes.clear();LoadIdentity();frame.vertices.clear();frame.batches.clear();messages.clear();seconds=time;frame.car=-1;aspect=float(std::max(width,1))/std::max(height,1);gFOVY=kNormalFOVY;gFOVX=gFOVY*aspect;}
 void Reset(){frame.vertices.clear();frame.batches.clear();messages.clear();heldKeys.fill(false);gInputEscMode=kInputEscModeNone;gReplayViewedEntityID=gGameInfo->playerID;gEscPress=gArrowPress=false;TextClearBufferFading();TextLoadFont(FileGetReference("test.font"));InitInfoDisplay();
-    if(gConfig){static tKeyConfig keys[kInputNumControls]{};std::strcpy(keys[kInputPause].identifier,"P");gConfig->keys=keys;gConfig->numKeys=kInputNumControls;gConfig->guideSigns=1;}
+    if(gConfig){static tKeyConfig keys[kInputNumControls]{};std::snprintf(keys[kInputPause].identifier,32,"%s",redline::menus::BindingName(kInputPause)[0]?redline::menus::BindingName(kInputPause):"P");gConfig->keys=keys;gConfig->numKeys=kInputNumControls;gConfig->guideSigns=1;}
 }
 int Key(int key,bool down){
     if(key<=kInterfaceKeyNone||key>=kInterfaceNumKeys||!gViewedEntity)return 0;

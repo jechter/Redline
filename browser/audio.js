@@ -34,6 +34,7 @@ class RedlineAudio {
     node.gainValue=Math.max(0,Math.min(2,gain));node.pitchValue=Math.max(.12,Math.min(4,pitch));node.panValue=pan;
     if(node.source){node.gain.gain.setTargetAtTime(node.gainValue,c.currentTime,.04);node.source.playbackRate.setTargetAtTime(node.pitchValue,c.currentTime,.04);node.pan.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),c.currentTime,.04);}
   }
+  endLoop(key){const node=this.loops.get(key);if(!node)return;try{node.source?.stop();}catch{}node.gain?.disconnect();node.pan?.disconnect();this.loops.delete(key);}
   shot(name,gain,actor){
     const epoch=this.epoch,time=this.context.currentTime;if(this.shots.size>=8||time-this.lastEvent[actor]<.12)return;this.lastEvent[actor]=time;
     this.buffer(name).then(buffer=>{if(!buffer||epoch!==this.epoch||!this.enabled||this.shots.size>=8)return;
@@ -53,6 +54,7 @@ class RedlineAudio {
       this.loop(actor+'engine',car.audio.engineSample,s[0]*.45*attenuation*(1-this.echo[actor]),s[1],pan);
       this.loop(actor+'hall',car.audio.hallSample,s[0]*.45*attenuation*this.echo[actor],s[1],pan);
       this.loop(actor+'skid',r.UTF8ToString(r._rl_skid_sound(actor)),s[2]*.25*attenuation,s[3],pan);
+      if(r._rl_light_flags(actor)&128)this.loop(actor+'horn',r.UTF8ToString(r._rl_horn_sample(actor)),.7*attenuation,r._rl_horn_pitch(actor),pan);else this.endLoop(actor+'horn');
       if(actor===0)this.loop('wind','wind.wav.ima',s[4]*.10,s[5],0);
     }
     for(const [name,volume,actor] of events)this.shot(name,volume,actor);

@@ -74,3 +74,10 @@ Original Time Trial, Challenges and About now run instead of being disabled. Cha
 ## Recorded playback and ghosts (milestone 19)
 
 Challenge demonstrations use original `.sredlog` packets, not newly driven AI. Original replay-aware car physics, logging cadence, packet quantization, lap hooks, ghost motion and additive material semantics are connected through a checked offline adapter. Saved ghosts are scoped to data/ruleset/setup and never count as live results. Automatic replay camera choreography remains unported rather than replaced with invented behavior. [REPLAYS.md](REPLAYS.md) records format limits, storage bounds and native/wasm/browser proof.
+
+
+## Original inputs and camera calculation (milestone 20)
+
+Browser input now normalizes digital actions and standard-gamepad axes into the original controls, including kickdown/full throttle, manual clutch/gear changes, horn and indicators. Original Controls and supported Gameplay preferences are enabled. Quick edge retention bridges events between fixed 75 Hz ticks without introducing repeated held shifts. `CalcCamera` is reused for chase/cockpit/wheel/side/tripod/top-down/free views on an isolated camera/road-cache/RNG snapshot; portable cockpit copying uses the destination matrix size rather than overwriting it. Camera changes pass exact human-pose/gameplay-RNG isolation checks. Original model wheel transforms and vehicle force equations are unchanged.
+
+Standard controllers are not arbitrary HID/wheel support; legacy calibration/force feedback, network chat/taunts and OS media controls remain unsupported. Camera calculation reuse is not proof of complete original-Mac cockpit/rendering parity or automatic replay-camera choreography. See [INPUTS.md](INPUTS.md).

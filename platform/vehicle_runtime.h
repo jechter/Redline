@@ -7,6 +7,9 @@ struct VehicleInput {bool throttle=false,brake=false,left=false,right=false,hand
 void PortableStartVehicle(const char* car,const char* map="city2.mapinfo",std::uint32_t seed=12345,int laps=3,const char* opponent=nullptr,bool demo=false,bool reverse=false,const char* environment="daylight.env");
 void PortableStopVehicle();
 void PortableSetVehicleInput(VehicleInput input);
+void PortableSetControlButtons(std::uint32_t mask);void PortableClearControlInput();
+bool PortableSetControlAxes(float steer,float combined,float gas,float brake,bool separate);
+void PortableSetTransmission(bool automatic);
 void PortableVehicleTick();
 tGameEntity* PortableVehicle();
 
