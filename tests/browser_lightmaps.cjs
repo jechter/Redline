@@ -1,0 +1,19 @@
+const assert=require('node:assert/strict');const{chromium}=require('playwright');
+(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
+ const page=await browser.newPage({viewport:{width:1280,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));const base=process.env.REDLINE_URL||'http://127.0.0.1:8080';
+ await page.goto(base+'/?diagnostics=1&environment=1');await page.waitForFunction(()=>window.redlineLoading?.wall||document.querySelector('#error').textContent,null,{timeout:120000});assert.equal(await page.locator('#error').textContent(),'');const track=await page.evaluate(()=>redlinePreview.scene.tracks.findIndex(t=>t.source==='mountainside.mapinfo'));await page.selectOption('#track',String(track));await page.waitForFunction(()=>!document.querySelector('#track').disabled,null,{timeout:30000});await page.click('#city');
+ const info=()=>page.evaluate(()=>{const s=redlinePreview.scene,r=redlinePreview.runtime,e=s.activeEnvironment;return {flags:r._rl_environment_flags(),lightmaps:e.lightmaps.map(l=>{let p=r._rl_environment_light_binding(l.base,e.flags)/4;return {...l,name:s.textures[l.texture].name,native:Array.from(r.HEAP32.subarray(p,p+2))};})};});
+ let night=await info();assert.equal(night.flags,4);assert.ok(night.lightmaps.length>10);const mountain=night.lightmaps.find(l=>l.name==='mountain1#4.tif.txr');assert.ok(mountain);for(const l of night.lightmaps)assert.equal(l.native[0],l.ref);
+ // Isolate actual sampler pixels: same environment, geometry, camera and lighting;
+ // replace only the baked night sampler with the old erroneous unnumbered texture.
+ await page.evaluate(()=>redlinePreview.runtime._rl_camera(100,.3,.35,45,275,-17,-453));await page.waitForTimeout(100);
+ const correct=await page.locator('#canvas').screenshot({path:'build/proof/mountainside-moonlight-correct.png'});
+ const changed=await page.evaluate(lights=>{const r=redlinePreview.runtime,s=redlinePreview.scene;let count=0;for(const l of lights){const t=s.textures.find(t=>t.ref===l.base);if(!t?.cached)continue;const gpu=r._rl_texture_asset(t.ref,0);if(gpu<0)throw new Error(r.UTF8ToString(r._rl_runtime_error()));r._rl_bind_environment_light(l.base,4,t.ref,gpu);count++;}return count;},night.lightmaps);assert.ok(changed>10);await page.waitForTimeout(100);
+ const previous=await page.locator('#canvas').screenshot({path:'build/proof/mountainside-moonlight-wrong-base.png'});assert.ok(!correct.equals(previous),'selected night lightmaps must change actual terrain pixels');
+ await page.evaluate(lights=>{for(const l of lights)redlinePreview.runtime._rl_bind_environment_light(l.base,4,l.ref,l.native[1]);},night.lightmaps);
+ const counts=await page.evaluate(()=>({meshes:Object.keys(redlinePreview.scene.meshes).length,instances:redlinePreview.runtime.HEAPU32[redlinePreview.runtime._rl_render_stats()/4+4]}));
+ for(const [env,flag,suffix] of [['0',8,'mountain1.tif.txr'],['2',2,'mountain1#2.tif.txr'],['3',1,'mountain1#1.tif.txr'],['1',4,'mountain1#4.tif.txr']]){
+  await page.selectOption('#environment',env);await page.waitForFunction(()=>!document.querySelector('#environment').disabled||document.querySelector('#error').textContent,null,{timeout:30000});assert.equal(await page.locator('#error').textContent(),'');const state=await info();assert.equal(state.flags,flag);assert.ok(state.lightmaps.some(l=>l.name===suffix));assert.equal(await page.evaluate(()=>Object.keys(redlinePreview.scene.meshes).length),counts.meshes);assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);
+ }
+ assert.deepEqual(errors,[]);console.log('PASS: Mountainside authored #4 Moonlight/#2 Rain/#1 Sunset/base Daylight lightmaps, native sampler bindings, isolated terrain pixel difference, environment switching without new meshes and GL.');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

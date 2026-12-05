@@ -79,6 +79,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 `./scripts/build_web.sh` runs stock integration tests after generating the bootstrap. `./scripts/test_runtime_wasm.sh` runs the same suites in Node and compares native/wasm traces. With the HTTP server running and Playwright installed:
 
 ```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_lightmaps.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_weather.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_content.cjs
 python3 tests/make_plugin_fixture.py

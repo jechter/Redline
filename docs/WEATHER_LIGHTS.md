@@ -71,3 +71,22 @@ scene/environment reflection pipeline. Environmental rain-loop/random thunder
 **audio**, lens flares, full stencil car shadows and raw3d speed-blur interpolation
 remain separate work. Vehicle force equations, 75 Hz physics and racing wheel
 transforms have not changed.
+
+
+## Environment-indexed baked lightmaps (follow-up)
+
+Mountainside Moonlight exposed a separate bridge bug: the second material of
+multitextured models was always bound to its unnumbered image. Original
+`UseMaterial2` selects `FileGetIndexedReference(mat2->texRef, gEnvironment->envFlags)`.
+The bridge now resolves those variants on demand and binds them independently of
+base-material paint variants: `#4` for Moonlight, `#2` for Rain/Snow, `#1` for Sunset,
+and `#8` for Daylight when supplied (otherwise the original unnumbered fallback).
+No replacement lighting values or physics changes were made. Texture bindings
+change without rebuilding/reuploading track geometry; second-material wrapping is
+preserved. Original lightning also temporarily bypasses baked lightmaps, which is
+now respected.
+
+`tests/browser_lightmaps.cjs` checks Mountainside's authored variants/native GPU
+bindings, missing-variant daylight fallback, actual terrain pixels with only the
+baked sampler changed, and repeated environment changes with no new meshes/GL
+errors. Focused renderer/content/menu bridge tests pass; no full-lap run was needed.

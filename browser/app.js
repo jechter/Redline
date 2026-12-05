@@ -268,7 +268,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=weather17',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=lightmaps17b',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -352,6 +352,7 @@ requestAnimationFrame(animate);
         for(const group of scene.meshes[obj.mesh].groups){
           const tex=group.texture<0?-1:textureIds.get(group.texture),light=group.light<0?-1:textureIds.get(group.light);
           if(!runtime._rl_draw(meshIds.get(obj.mesh),group.start,group.count,tex,light,group.flags,id,ptr))throw new Error('Invalid scene draw');
+          if(group.lightSource)runtime._rl_last_draw_light_ref(packageBridge.ref(group.lightSource),group.lightFlags||0);
           runtime._rl_last_draw_track(map);runtime._rl_last_draw_map(obj.mapObject??-1);
           runtime._rl_last_draw_part(obj.part??((id<scene.cars.length||carParts)&&objectIndex>=objects.length-4?objectIndex-(objects.length-4):-1));runtime._rl_last_draw_env_flags(obj.envFlags||0);
         }
@@ -361,7 +362,7 @@ requestAnimationFrame(animate);
   const installedPaints=new Set();
   ensurePaint=async(index,color)=>{if(installedPaints.has(index+':'+color))return;const objects=packageBridge?packageBridge.prepareCar(index,color):scene.cars[index]?.variants[color];if(!objects)throw new Error('Unsupported car paint');await uploadObjects(objects);instances(objects,color===0?index:1000+index*256+color,-1,true);installedPaints.add(index+':'+color);};
   ensureTrack=async index=>{if(installedTracks.has(index))return;const objects=packageBridge?packageBridge.prepareTrack(index):scene.tracks[index].objects;await uploadObjects(objects);try{instances(objects,100,index);installedTracks.add(index);}catch(error){runtime._rl_remove_track_draws(index);throw error;}};
-  ensureEnvironment=async(index,env)=>{if(!packageBridge)return;const state=packageBridge.prepareEnvironment(index,env);await uploadObjects([],[...state.sky,...Object.values(state.effects)]);for(const [name,id] of Object.entries(state.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,p=>runtime._rl_bind_particle(p,textureIds.get(id)));}for(const id of state.sky)runtime._rl_bind_sky_ref(scene.textures[id].ref,textureIds.get(id));scene.activeEnvironment=state;};
+  ensureEnvironment=async(index,env)=>{if(!packageBridge)return;const state=packageBridge.prepareEnvironment(index,env);await uploadObjects([],[...state.sky,...Object.values(state.effects),...state.lightmaps.map(l=>l.texture)]);for(const [name,id] of Object.entries(state.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,p=>runtime._rl_bind_particle(p,textureIds.get(id)));}for(const l of state.lightmaps)runtime._rl_bind_environment_light(l.base,state.flags,l.ref,textureIds.get(l.texture));for(const id of state.sky)runtime._rl_bind_sky_ref(scene.textures[id].ref,textureIds.get(id));scene.activeEnvironment=state;};
   await uploadObjects([],[...Object.values(scene.effects),...Object.values(scene.ui)]);
   for(const [name,id] of Object.entries(scene.effects)){const bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_particle(ptr,textureIds.get(id)));}
   for(const [name,id] of Object.entries(scene.ui)){const t=scene.textures[id],bytes=new TextEncoder().encode(name+'\0');withBytes(bytes.buffer,ptr=>runtime._rl_bind_ui(ptr,textureIds.get(id),t.width,t.height));}

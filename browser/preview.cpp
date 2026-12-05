@@ -30,11 +30,13 @@
 #include <stdexcept>
 
 struct Geometry { GLuint vao, vbo; int vertices; std::vector<tVector3> triangleCenters; };
-struct Draw { int mesh, first, count, texture, light, flags, scene; int part=-1,mapObject=-1,actor=-1,track=-1,envFlags=0;bool raceOnly=false; tMatrix4 model; tMatrix3 normal; };
+struct Draw { int mesh, first, count, texture, light, flags, scene; int lightRef=-1,lightFlags=0; int part=-1,mapObject=-1,actor=-1,track=-1,envFlags=0;bool raceOnly=false; tMatrix4 model; tMatrix3 normal; };
 static std::vector<Geometry> meshes;
 static std::vector<GLuint> textures;
 static double textureLoadStats[5]{}; // compressed levels, RGBA levels, CPU decode ms, GL submission ms, submitted bytes
 static std::vector<Draw> draws;
+struct EnvironmentLight {int ref,texture;};
+static std::map<std::pair<int,int>,EnvironmentLight> environmentLights;
 static GLuint program, white;
 static GLint viewLoc, projLoc, modelLoc, normalLoc, flagsLoc, fogLoc, fogColorLoc, fogRangeLoc, authoredFogLoc, phaseLoc, environmentLightingLoc, sunDirectionLoc, ambientLightLoc, sunLightLoc;
 static GLuint transparentIndices=0;
@@ -150,7 +152,12 @@ static void renderMenuCar(){
     auto bind=[&](const Item& item){const auto& d=*item.d;
         glUniformMatrix4fv(modelLoc,1,GL_FALSE,&item.model[0][0]);glUniformMatrix3fv(normalLoc,1,GL_FALSE,&item.normal[0][0]);glUniform1i(flagsLoc,d.flags);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
-        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,d.light<0?white:textures[d.light]);if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);glBindVertexArray(meshes[d.mesh].vao);
+        int lightTexture=d.light;
+        if(activeScene>=100&&gEnvironment&&d.lightRef>=0){auto found=environmentLights.find({d.lightRef,gEnvironment->envFlags});if(found!=environmentLights.end())lightTexture=found->second.texture;}
+        // Original UseMaterial2 bypasses baked lighting during lightning.
+        if(activeScene>=100&&PortableLightning())lightTexture=-1;
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,lightTexture<0?white:textures[lightTexture]);
+        if(d.lightRef>=0){glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);}if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);glBindVertexArray(meshes[d.mesh].vao);
     };
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDisable(GL_BLEND);
     for(int pass=0;pass<2;pass++){glUniform1i(phaseLoc,pass);for(const auto& item:items)if(bool(item.d->flags&2)==bool(pass)){bind(item);glDrawArrays(GL_TRIANGLES,item.d->first,item.d->count);}}
@@ -264,7 +271,12 @@ static void render() {
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
         if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
-        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,d.light<0?white:textures[d.light]);
+        int lightTexture=d.light;
+        if(activeScene>=100&&gEnvironment&&d.lightRef>=0){auto found=environmentLights.find({d.lightRef,gEnvironment->envFlags});if(found!=environmentLights.end())lightTexture=found->second.texture;}
+        // Original UseMaterial2 bypasses baked lighting during lightning.
+        if(activeScene>=100&&PortableLightning())lightTexture=-1;
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,lightTexture<0?white:textures[lightTexture]);
+        if(d.lightRef>=0){glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);}
         glBindVertexArray(meshes[d.mesh].vao);
     };
     glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDisable(GL_BLEND);glDepthMask(GL_TRUE);
@@ -333,6 +345,9 @@ EMSCRIPTEN_KEEPALIVE int rl_package_catalog(const int* cars,int nc,const int* ma
     redline::menus::Catalog(c,m);return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}}
 EMSCRIPTEN_KEEPALIVE int rl_environment_catalog(const int* refs,int count){try{if(count<1||count>64)throw std::runtime_error("Invalid environment count");std::vector<std::string> names;for(int i=0;i<count;i++){if(refs[i]<0||refs[i]>=gFileTableSize)throw std::runtime_error("Invalid environment ref");names.push_back(FileGetName(refs[i]));}redline::menus::EnvironmentCatalog(names);selectedEnvironment=0;return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}}
 EMSCRIPTEN_KEEPALIVE int rl_environment_select(int index){if(driveRunning||index<0||index>=int(redline::menus::Environments().size()))return 0;selectedEnvironment=index;return 1;}
+EMSCRIPTEN_KEEPALIVE void rl_last_draw_light_ref(int ref,int flags){if(!draws.empty()){draws.back().lightRef=ref;draws.back().lightFlags=flags;}}
+EMSCRIPTEN_KEEPALIVE void rl_bind_environment_light(int base,int flags,int ref,int texture){if(base>=0&&ref>=0&&texture>=0&&texture<int(textures.size()))environmentLights[{base,flags}]={ref,texture};}
+EMSCRIPTEN_KEEPALIVE const int* rl_environment_light_binding(int base,int flags){static int out[2];auto it=environmentLights.find({base,flags});out[0]=it==environmentLights.end()?-1:it->second.ref;out[1]=it==environmentLights.end()?-1:it->second.texture;return out;}
 EMSCRIPTEN_KEEPALIVE void rl_bind_sky_ref(int ref,int texture){if(ref>=0&&texture>=0&&texture<int(textures.size()))skyRenderer.bindings[ref]=texture;}
 EMSCRIPTEN_KEEPALIVE const char* rl_environment_name(){return gEnvironment?gEnvironment->name:"";}
 EMSCRIPTEN_KEEPALIVE int rl_environment_sky_ref(int face){return face>=0&&face<6?skyRenderer.ref(face):-1;}

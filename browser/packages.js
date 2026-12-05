@@ -369,7 +369,9 @@
         groups = model.groups.map(g => ({
           ...g,
           texture: this.texture(model.materials[g.material - 1].texture, variant),
-          light: model.multi ? this.texture(model.materials[g.material - 1 + model.materials.length / 2].texture) : -1
+          light: model.multi ? this.texture(model.materials[g.material - 1 + model.materials.length / 2].texture) : -1,
+          lightSource: model.multi ? model.materials[g.material - 1 + model.materials.length / 2].texture : null,
+          lightFlags: model.multi ? model.materials[g.material - 1 + model.materials.length / 2].flags : 0
         }));
       this.scene.meshes[key] = {
         data: model.data,
@@ -418,7 +420,17 @@
       let override={};for(let i=0;i<Number(m.numMapEnvs||0);i++)if(Number(records[i]?.['mapEnv.envFlags']||0)&Number(f.envFlags||0))override=records[i];
       const sky=['sky0','sky90','sky180','sky270','skytop','skybot'].map(k=>this.texture(text(override['mapEnv.'+k])||text(f[k])));
       const effects={};for(const name of [text(f.particlesType),'raindrop-screen.pct','Particle.pct','lightreflection.pct'])if(name)effects[name]=this.texture(name);
-      return {source:actual,name:text(f.name),flags:Number(f.envFlags||0),sky,effects};
+      // UseMaterial2 selects the SECOND material by effective environment flags,
+      // independently of the first material's car/object paint variant.
+      const flags=Number(f.envFlags||0), lightmaps=[], seen=new Set();
+      const objects=[...(track.objects||[]),...this.scene.cars.flatMap(c=>c.variants.filter(Boolean).flat())];
+      for(const object of objects)for(const group of this.scene.meshes[object.mesh].groups){
+        if(!group.lightSource)continue;
+        const base=this.ref(group.lightSource);if(seen.has(base))continue;seen.add(base);
+        const texture=this.texture(group.lightSource,flags);
+        lightmaps.push({base,texture,ref:this.scene.textures[texture].ref});
+      }
+      return {source:actual,name:text(f.name),flags,sky,effects,lightmaps};
     }
     track(name) {
       const [f, records] = this.def(name);
