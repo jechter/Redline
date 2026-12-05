@@ -414,15 +414,15 @@ EMSCRIPTEN_KEEPALIVE float rl_car_value(int car,int property){
         switch(property){case 0:return c->mass;case 1:return c->power;case 2:return c->torque;case 3:return float(c->numWheels);case 4:return float(c->noDriverModel);default:return -1;}
     }catch(const std::exception& e){runtimeError=e.what();return -1;}
 }
-EMSCRIPTEN_KEEPALIVE int rl_race_start_grid(const int* grid,int count,int laps,int demo,int reverse){
+EMSCRIPTEN_KEEPALIVE int rl_race_start_grid(const int* grid,int count,int laps,int demo,int reverse,int mode=0){
     const auto& names=redline::menus::Cars();
-    if(!grid||count<1||count>kMaxPlayers||reverse<0||reverse>1){runtimeError="Invalid race grid";return 0;}
+    if(!grid||count<1||count>kMaxPlayers||reverse<0||reverse>1||mode<0||mode>3){runtimeError="Invalid race grid";return 0;}
     for(int i=0;i<count;i++){int car=grid[i*2],color=grid[i*2+1];if(car<0||car>=int(names.size())||color<0){runtimeError="Invalid grid car";return 0;}auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(FileGetReference(const_cast<char*>(names[car].c_str())),kParserTypeCarDesc,sizeof(tCarDefinition)));if(color>=std::max(c->numColors,1)){runtimeError="Invalid grid paint";return 0;}}
     for(int i=0;i<count;i++){driveCars[i]=grid[i*2];drivePaint[i]=grid[i*2+1];}
     draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());
     try{
         std::vector<const char*> opponents;for(int i=1;i<count;i++)opponents.push_back(names[driveCars[i]].c_str());
-        PortableStartGrid(names[driveCars[0]].c_str(),trackNames[selectedTrack].c_str(),12345,laps,opponents.data(),int(opponents.size()),demo!=0,reverse!=0,redline::menus::Environments()[selectedEnvironment].c_str());
+        PortableStartGrid(names[driveCars[0]].c_str(),trackNames[selectedTrack].c_str(),12345,laps,opponents.data(),int(opponents.size()),demo!=0,reverse!=0,redline::menus::Environments()[selectedEnvironment].c_str(),mode);
         redline::ui::Reset();originalUI.triangles=originalUI.missing=0;
         for(int i=0;i<PortablePlayerCount();i++){auto* p=static_cast<tCarPhysics*>(PortableRaceCar(i)->physics);p->color=drivePaint[i];}
 
@@ -436,7 +436,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_grid(const int* grid,int count,int laps,i
     }catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,int demo,int reverse){if(opponent< -1){runtimeError="Invalid opponent";return 0;}int grid[]={car,drivePaint[0],opponent,drivePaint[1]};return rl_race_start_grid(grid,opponent<0?1:2,laps,demo,reverse);}
-EMSCRIPTEN_KEEPALIVE int rl_replay_start(){try{const auto& info=PortablePendingReplay();auto& cars=redline::menus::Cars();int car=-1;for(int i=0;i<int(cars.size());i++)if(FileGetReference(const_cast<char*>(cars[i].c_str()))==info.playerCars[0])car=i;auto* map=static_cast<tMapInfo*>(FileGetParsedDataPtr(info.map,kParserTypeMapInfoDesc,sizeof(tMapInfo)));if(!rl_race_start_direction(car,info.numLaps,-1,0,bool(info.reverse)^bool(map->reverse)))return 0;PortableReplayActivate();return 1;}catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}}
+EMSCRIPTEN_KEEPALIVE int rl_replay_start(){try{const auto& info=PortablePendingReplay();auto& cars=redline::menus::Cars();int car=-1;for(int i=0;i<int(cars.size());i++)if(FileGetReference(const_cast<char*>(cars[i].c_str()))==info.playerCars[0])car=i;auto* map=static_cast<tMapInfo*>(FileGetParsedDataPtr(info.map,kParserTypeMapInfoDesc,sizeof(tMapInfo)));int grid[]={car,drivePaint[0]};if(!rl_race_start_grid(grid,1,info.numLaps,0,bool(info.reverse)^bool(map->reverse),info.arcade))return 0;PortableReplayActivate();return 1;}catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}}
 EMSCRIPTEN_KEEPALIVE void rl_ghost_clear(){PortableClearGhost();}
 EMSCRIPTEN_KEEPALIVE int rl_ghost_generation(){return PortableGhostGeneration();}
 EMSCRIPTEN_KEEPALIVE int rl_ghost_frames(){return PortableGhostFrames();}
@@ -482,6 +482,7 @@ EMSCRIPTEN_KEEPALIVE int rl_control_button(int id){return GetButtonInput(id);}
 EMSCRIPTEN_KEEPALIVE void rl_control_clear(){PortableClearControlInput();for(int i=1;i<kInterfaceNumKeys;i++)redline::ui::Held(i,false);}
 EMSCRIPTEN_KEEPALIVE int rl_control_axes(float steer,float combined,float gas,float brake,int separate){return PortableSetControlAxes(steer,combined,gas,brake,separate!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_interface_held(int key,int down){redline::ui::Held(key,down!=0);}
+EMSCRIPTEN_KEEPALIVE int rl_game_mode(){return gGameInfo?gGameInfo->arcade:0;}
 EMSCRIPTEN_KEEPALIVE void rl_transmission(int automatic){PortableSetTransmission(automatic!=0);}
 EMSCRIPTEN_KEEPALIVE void rl_original_camera(int enabled){originalCamera=enabled!=0;}
 EMSCRIPTEN_KEEPALIVE const float* rl_control_state(){static float out[12];auto* e=PortableVehicle();if(!e)return nullptr;auto* p=static_cast<tCarPhysics*>(e->physics);float v[]={float(gConfig->automatic),float(p->gear),p->throttle,p->clutch,float(p->lightFlags),float(gAxisSteering),float(gAxisThrottleBrake),float(gCameraMode),float(gCameraReverse),float(gReplayViewedEntityID),GetAxisInput(kInputThrottleAxis),GetAxisInput(kInputBrakeAxis)};std::copy(v,v+12,out);return out;}
@@ -510,7 +511,7 @@ EMSCRIPTEN_KEEPALIVE const char* rl_menu_error(){return menuError.c_str();}
 EMSCRIPTEN_KEEPALIVE const char* rl_menu_title(){return redline::menus::Title().c_str();}
 EMSCRIPTEN_KEEPALIVE int rl_menu_selection(){return redline::menus::Selection();}
 EMSCRIPTEN_KEEPALIVE const int* rl_menu_grid(){return redline::menus::Grid();}
-EMSCRIPTEN_KEEPALIVE const int* rl_menu_request(){static int out[10];const auto& q=redline::menus::Pending();int values[]={q.kind,q.id,q.car,q.color,q.opponent,q.opponentColor,q.track,q.laps,q.reverse,q.environment};std::copy(values,values+10,out);return out;}
+EMSCRIPTEN_KEEPALIVE const int* rl_menu_request(){static int out[11];const auto& q=redline::menus::Pending();int values[]={q.kind,q.id,q.car,q.color,q.opponent,q.opponentColor,q.track,q.laps,q.reverse,q.environment,q.mode};std::copy(values,values+11,out);return out;}
 EMSCRIPTEN_KEEPALIVE void rl_menu_ack(int id,int success){redline::menus::Acknowledge(id,success!=0);}
 EMSCRIPTEN_KEEPALIVE const int* rl_menu_input_trace(){return redline::menus::InputTrace();}
 EMSCRIPTEN_KEEPALIVE void rl_menu_input(int key,int character,int down){redline::menus::Inject(key,char(character),down!=0);}

@@ -117,24 +117,25 @@ void PortableStopVehicle(){
     std::memset(gCheckPoints,0,sizeof(gCheckPoints));gNumCornerSigns=0;gRaceFinished=false;
     for(auto& c:gCarEntities)c=nullptr;if(gGameInfo)gGameInfo->numPlayers=0;
 }
-void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse,const char* environment){
- PortableStartGrid(carName,mapName,seed,laps,opponentName?&opponentName:nullptr,opponentName?1:0,demo,reverse,environment);
+void PortableStartVehicle(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* opponentName,bool demo,bool reverse,const char* environment,int mode){
+ PortableStartGrid(carName,mapName,seed,laps,opponentName?&opponentName:nullptr,opponentName?1:0,demo,reverse,environment,mode);
 }
-void PortableStartGrid(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* const* opponents,int count,bool demo,bool reverse,const char* environment){
+void PortableStartGrid(const char* carName,const char* mapName,std::uint32_t seed,int laps,const char* const* opponents,int count,bool demo,bool reverse,const char* environment,int mode){
     PortableStopVehicle();
     try{
+    check(mode>=kGameModeSim&&mode<=kGameModeStrict,"Invalid gameplay mode");
     check(count>=0&&count<kMaxPlayers&&(!count||opponents),"Invalid opponent grid");
     check(laps==-1||(laps>=1&&laps<=kMaxLaps),"Invalid race lap count");
     PortableOpenRoadWorld(mapName,environment);
     check(laps!=-1||(gMapInfo->loop&&!demo&&!count),"Time Trial requires a loop track and one human driver");
     auto candidate=std::make_unique<State>();
     redline::AllocationScope owned(&candidate->allocations);
-    candidate->config.automatic=true;candidate->reverse=reverse;
+    candidate->config.automatic=true;candidate->config.arcade=mode;candidate->reverse=reverse;
     candidate->numPlayers=count+1;
     auto& sentinel=candidate->sentinel;
     sentinel.next=sentinel.prev=&sentinel;
     gFirstEntity=&sentinel;gConfig=&candidate->config;EntityResetCount();RandomSeed(seed);
-    gGameInfo->numLaps=gMapInfo->loop?laps:1;gGameInfo->reverse=reverse;
+    gGameInfo->arcade=mode;gGameInfo->numLaps=gMapInfo->loop?laps:1;gGameInfo->reverse=reverse;
     ProcessMapInfo(); // Original visibility, definitions, transforms, checkpoints.
     std::vector<int> visible;
     candidate->mapEntities.resize(gMapInfo->numObjs,nullptr);
@@ -149,7 +150,7 @@ void PortableStartGrid(const char* carName,const char* mapName,std::uint32_t see
             if(def->numCollBoxes)candidate->solids++;
         }
     }
-    gGameInfo->numPlayers=candidate->numPlayers;gGameInfo->playerID=0;gGameInfo->arcade=kGameModeSim;gGameInfo->network=0;
+    gGameInfo->numPlayers=candidate->numPlayers;gGameInfo->playerID=0;gGameInfo->arcade=mode;gGameInfo->network=0;
     candidate->drivers[0]=createDriver(carName,0,demo);
     for(int i=0;i<count;i++)candidate->drivers[i+1]=createDriver(opponents[i],i+1,true);
     state=std::move(candidate);gViewedEntity=gCameraEntity=state->drivers[0];
@@ -214,7 +215,7 @@ VehicleRaceStats PortableVehicleRace(int player){
 
 int PortableRecordLapFrames(int lap){
     auto* e=PortableVehicle();
-    if(!e||!gGameInfo||gReplay||gDisqualified||gGameInfo->arcade!=kGameModeSim||e->controlType!=kControlTypeUserInput)return 0;
+    if(!e||!gGameInfo||gReplay||gDisqualified||e->controlType!=kControlTypeUserInput)return 0;
     auto& p=*static_cast<tCarPhysics*>(e->physics);
     if(gGameInfo->numLaps==-1)return lap==p.lapCount-1?gLastLapTime:0;
     if(gGameInfo->maxTime>0)return 0;

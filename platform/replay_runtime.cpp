@@ -38,7 +38,7 @@ int named(const uint8_t* p){check(std::memchr(p,0,32),"Unterminated replay asset
 std::shared_ptr<Recording> decode(const uint8_t* b,size_t size){
  check(b&&size>=header+12&&size<=maxBytes,"Invalid replay size");auto out=std::make_shared<Recording>();auto& i=out->info;
  i.numPlayers=b[2];i.reverse=b[3];i.numLaps=int8_t(b[4]);i.playerID=0;i.arcade=int8_t(b[7]);
- check(i.numPlayers==1&&i.reverse<=1&&i.arcade==0&&(i.numLaps==1||i.numLaps==-1),"Unsupported replay mode/player count");
+ check(i.numPlayers==1&&i.reverse<=1&&i.arcade>=kGameModeSim&&i.arcade<=kGameModeStrict&&(i.numLaps==1||i.numLaps==-1),"Unsupported replay mode/player count");
  i.maxTime=fl(b+12);i.silverTime=fl(b+16);i.goldTime=fl(b+20);check(i.maxTime>=0&&i.maxTime<=86400,"Invalid replay timer");
  i.environment=named(b+36);i.map=named(b+68);i.playerCars[0]=named(b+328);i.playerColors[0]=b[100];auto* carExt=FileGetExtension(i.playerCars[0]);auto* mapExt=FileGetExtension(i.map);check(carExt&&mapExt&&!_stricmp(carExt,".car")&&!_stricmp(mapExt,".mapinfo"),"Invalid replay asset type");auto* car=static_cast<tCarDefinition*>(FileGetParsedDataPtr(i.playerCars[0],kParserTypeCarDesc,sizeof(tCarDefinition)));check(i.playerColors[0]<std::max(1,car->numColors),"Invalid replay paint");
  auto count=u32(b+header),bytes=u32(b+header+4);out->end=u32(b+header+8);
@@ -62,7 +62,7 @@ void apply(const Packet& packet,tGameEntity* e,bool asGhost){auto* b=packet.byte
 }
 void stampName(uint8_t* p,int ref){auto* n=FileGetName(ref);check(n&&std::strlen(n)<32,"Invalid ghost asset name");std::memcpy(p,n,std::strlen(n));}
 void serialize(){exported.clear();if(!best)return;size_t bytes=best->packets.size()*108;exported.resize(header+12+best->packets.size()*8+bytes);auto* b=exported.data();const auto& i=best->info;
- b[2]=1;b[3]=i.reverse;b[4]=255;b[7]=0;stampName(b+36,i.environment);stampName(b+68,i.map);stampName(b+328,i.playerCars[0]);b[100]=i.playerColors[0];
+ b[2]=1;b[3]=i.reverse;b[4]=255;b[7]=i.arcade;stampName(b+36,i.environment);stampName(b+68,i.map);stampName(b+328,i.playerCars[0]);b[100]=i.playerColors[0];
  put32(b+header,best->packets.size());put32(b+header+4,bytes);put32(b+header+8,best->end);size_t start=header+12+best->packets.size()*8;
  for(size_t n=0;n<best->packets.size();n++){auto* entry=b+header+12+n*8;put32(entry,n*108);put16(entry+4,108);put16(entry+6,9);std::copy(best->packets[n].bytes.begin(),best->packets[n].bytes.end(),b+start+n*108);}
 }
@@ -73,14 +73,14 @@ bool PortablePrepareGhostReplay(){if(!best)return false;pending=best;return true
 void PortableReplaySession(){live.reset();best.reset();exported.clear();playing=false;visible=false;cursor=ghostCursor=0;ghost={};ghostPhys={};gGhostEntity=nullptr;++generation;}
 void PortableReplayStop(){replayEntities.clear();playing=false;visible=false;live.reset();gGhostEntity=nullptr;}
 bool PortableReplayActive(){return playing;}
-void PortableReplayActivate(){check(bool(pending)&&PortableVehicle(),"Replay world not initialized");check(gGameInfo->map==pending->info.map&&gGameInfo->environment==pending->info.environment&&gGameInfo->playerCars[0]==pending->info.playerCars[0]&&gGameInfo->reverse==pending->info.reverse,"Replay setup mismatch");auto* e=PortableVehicle();bool found=false;for(auto& packet:pending->packets)if(packet.id==e->id)found=true;check(found,"Replay car/entity layout mismatch");
+void PortableReplayActivate(){check(bool(pending)&&PortableVehicle(),"Replay world not initialized");check(gGameInfo->arcade==pending->info.arcade&&gGameInfo->map==pending->info.map&&gGameInfo->environment==pending->info.environment&&gGameInfo->playerCars[0]==pending->info.playerCars[0]&&gGameInfo->reverse==pending->info.reverse,"Replay setup mismatch");auto* e=PortableVehicle();bool found=false;for(auto& packet:pending->packets)if(packet.id==e->id)found=true;check(found,"Replay car/entity layout mismatch");
  replayEntities.clear();for(auto* p=static_cast<tGameEntity*>(gFirstEntity->next);p!=gFirstEntity;p=static_cast<tGameEntity*>(p->next))replayEntities[p->id]=p;
  for(auto& packet:pending->packets)check(replayEntities.count(packet.id),"Unknown recorded replay entity");
  playing=true;gReplay=1;gBackgroundReplay=0;gReplayViewedEntityID=0;cursor=0;e->controlType=kControlTypeNone;gGameInfo->maxTime=pending->info.maxTime;gGameInfo->silverTime=pending->info.silverTime;gGameInfo->goldTime=pending->info.goldTime;gReplayOldFrameCount=pending->end;PortableReplayPackets();
 }
 void PortableReplayPackets(){if(!playing)return;while(cursor<pending->packets.size()&&pending->packets[cursor].frame<=gFrameCount){const auto& p=pending->packets[cursor++];apply(p,replayEntities.at(p.id),false);}}
 bool PortableReplayEnded(){return playing&&(gFrameCount>=pending->end||cursor>=pending->packets.size());}
-void PortableReplayLoop(){auto recording=pending;auto i=recording->info;auto* map=static_cast<tMapInfo*>(FileGetParsedDataPtr(i.map,kParserTypeMapInfoDesc,sizeof(tMapInfo)));PortableStartVehicle(FileGetName(i.playerCars[0]),FileGetName(i.map),12345,i.numLaps,nullptr,false,bool(i.reverse)^bool(map->reverse),FileGetName(i.environment));pending=recording;static_cast<tCarPhysics*>(PortableVehicle()->physics)->color=i.playerColors[0];PortableReplayActivate();}
+void PortableReplayLoop(){auto recording=pending;auto i=recording->info;auto* map=static_cast<tMapInfo*>(FileGetParsedDataPtr(i.map,kParserTypeMapInfoDesc,sizeof(tMapInfo)));PortableStartVehicle(FileGetName(i.playerCars[0]),FileGetName(i.map),12345,i.numLaps,nullptr,false,bool(i.reverse)^bool(map->reverse),FileGetName(i.environment),i.arcade);pending=recording;static_cast<tCarPhysics*>(PortableVehicle()->physics)->color=i.playerColors[0];PortableReplayActivate();}
 // Original lap-boundary hooks in CheckPointPass call these before advancing the
 // lap start. Only complete, eligible human laps become best ghosts.
 void LogReset(){live.reset();overflow=false;ghostCursor=0;visible=false;}
@@ -111,4 +111,4 @@ tGameEntity* PortableGhost(){return visible?&ghost:nullptr;}
 void PortableClearGhost(){best.reset();exported.clear();visible=false;gGhostEntity=nullptr;gBestLapTime=gBestLapStart=0;if(gGameInfo&&gGameInfo->numLaps==-1&&!gReplay)gLocalRecord=0;++generation;}
 int PortableGhostGeneration(){return generation;}int PortableGhostFrames(){return best?best->end:0;}
 const uint8_t* PortableGhostBytes(){return exported.empty()?nullptr:exported.data();}size_t PortableGhostSize(){return exported.size();}
-bool PortableImportGhost(const uint8_t* bytes,size_t size){auto candidate=decode(bytes,size);auto* e=PortableVehicle();if(!e||gReplay||gGameInfo->numLaps!=-1)return false;const auto& i=candidate->info;check(i.numLaps==-1&&i.map==gGameInfo->map&&i.environment==gGameInfo->environment&&i.playerCars[0]==gGameInfo->playerCars[0]&&i.reverse==gGameInfo->reverse,"Ghost setup mismatch");for(auto& packet:candidate->packets)check(packet.id==e->id,"Ghost entity mismatch");best=candidate;gBestLapTime=best->end;gBestLapStart=0;serialize();ghostCursor=0;return true;}
+bool PortableImportGhost(const uint8_t* bytes,size_t size){auto candidate=decode(bytes,size);auto* e=PortableVehicle();if(!e||gReplay||gGameInfo->numLaps!=-1)return false;const auto& i=candidate->info;check(i.numLaps==-1&&i.arcade==gGameInfo->arcade&&i.map==gGameInfo->map&&i.environment==gGameInfo->environment&&i.playerCars[0]==gGameInfo->playerCars[0]&&i.reverse==gGameInfo->reverse,"Ghost setup mismatch");for(auto& packet:candidate->packets)check(packet.id==e->id,"Ghost entity mismatch");best=candidate;gBestLapTime=best->end;gBestLapStart=0;serialize();ghostCursor=0;return true;}

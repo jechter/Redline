@@ -21,13 +21,13 @@
       const v=object(value)?value:{},d=this.defaults();
       return {car:this.cars.includes(v.car)?v.car:d.car,track:this.tracks.includes(v.track)?v.track:d.track,
         laps:v.laps===1||v.laps===3?v.laps:3,reverse:v.reverse===true,
-        opponent:this.cars.includes(v.opponent)?v.opponent:null,...(this.gridValid(v)&&v.opponents?this.gridFields(v):{}),demo:v.demo===true,...(this.multiWeather?{environment:this.environments.includes(v.environment)?v.environment:'daylight.env'}:{})};
+        opponent:this.cars.includes(v.opponent)?v.opponent:null,...(Number.isInteger(v.mode)&&v.mode>=1&&v.mode<=3?{mode:v.mode}:{}),...(this.gridValid(v)&&v.opponents?this.gridFields(v):{}),demo:v.demo===true,...(this.multiWeather?{environment:this.environments.includes(v.environment)?v.environment:'daylight.env'}:{})};
     }
-    ruleset(s){return s.opponents?RULESET+'-grid22':RULESET;}
+    ruleset(s){return (s.opponents?RULESET+'-grid22':RULESET)+((s.mode||0)?'-mode23-'+s.mode:'');}
     gridValid(s){return s.opponents===undefined||(Array.isArray(s.opponents)&&s.opponents.length>=2&&s.opponents.length<=11&&s.opponents.every(c=>this.cars.includes(c))&&s.opponents[0]===s.opponent);}
-    gridFields(s){return s.opponents?{opponents:[...s.opponents]}:{};}
-    validSetup(s){return object(s)&&this.gridValid(s)&&this.cars.includes(s.car)&&this.tracks.includes(s.track)&&typeof s.reverse==='boolean'&&(s.opponent===null||this.cars.includes(s.opponent))&&this.environments.includes(s.environment===undefined?'daylight.env':s.environment);}
-    key(s){const values=[s.track,s.car,s.reverse,s.opponent];if(s.environment&&s.environment!=='daylight.env')values.push(s.environment);if(s.opponents)values.push(s.opponents);return JSON.stringify(values);}
+    gridFields(s){return {...(s.opponents?{opponents:[...s.opponents]}:{}),...(Number.isInteger(s.mode)&&s.mode>=1&&s.mode<=3?{mode:s.mode}:{})};}
+    validSetup(s){return object(s)&&(s.mode===undefined||(Number.isInteger(s.mode)&&s.mode>=0&&s.mode<=3))&&this.gridValid(s)&&this.cars.includes(s.car)&&this.tracks.includes(s.track)&&typeof s.reverse==='boolean'&&(s.opponent===null||this.cars.includes(s.opponent))&&this.environments.includes(s.environment===undefined?'daylight.env':s.environment);}
+    key(s){const values=[s.track,s.car,s.reverse,s.opponent];if(s.environment&&s.environment!=='daylight.env')values.push(s.environment);if(s.opponents)values.push(s.opponents);if(s.mode)values.push({mode:s.mode});return JSON.stringify(values);}
     decode(raw){
       if(typeof raw!=='string'||raw.length>MAX_BYTES)throw new Error('Invalid saved profile');
       const data=JSON.parse(raw);if(!object(data)||data.version!==VERSION)throw new Error('Unsupported saved profile');

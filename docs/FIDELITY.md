@@ -93,3 +93,8 @@ The original seated model/materials are no longer omitted. `CarRenderDriver`'s p
 The port's artificial one-AI cap is removed in favor of the original five-AI normal / eleven-AI big-race menu rules and twelve-player arrays. Each selected opponent retains its own original physics/AI entity, car/paint, grid slot, rendering and audio. Grid initialization retains original stagger/side and initial overtaking rules. Shared original force equations, AI and 75 Hz stepping are unchanged. Remaining AI can finish after the human, rather than freezing with the human's result.
 
 Ghost rendering no longer shares an identity with live slot two, and local PB metadata includes the full ordered grid without reclassifying legacy solo/one-AI times. Multiplayer, universal device performance, lockstep trajectories and multi-car recording playback are not claimed. See [AI_GRID.md](AI_GRID.md).
+
+
+## Original non-Simulation gameplay modes (milestone 23)
+
+Arcade, Turbo Arcade and Strict no longer have an adapter-level menu/runtime ban. The original simplified human physics and Turbo controls/engine changes, or Strict's original Simulation/collision path, are selected through the original game-mode field before initialization. No substitute force model or speed multiplier was added. Original AI and fixed 75 Hz timing remain unchanged. Local timing/ghost scopes include mode; Simulation saves retain their old identity, and replay headers/loops preserve non-Simulation modes. Rendering parity and cross-platform lockstep remain separate limitations. See [GAMEPLAY_MODES.md](GAMEPLAY_MODES.md).

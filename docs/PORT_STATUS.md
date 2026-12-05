@@ -540,3 +540,10 @@ Original `driver.mdl` and its textures now render at each car's authored seat, w
 The original normal five-AI and optional eleven-AI opponent menus are enabled, including per-opponent car/paint choices and the persisted Allow big races option. Runtime, graphics/driver arms, lights, shadows, audio and results now handle all twelve slots. Ghost identity is separate from live AI slots. Multi-car races keep simulating remaining AI after the player finishes; solo stopped behavior remains intact. Full ordered-grid PB scoping preserves old solo/one-AI records. No vehicle force equations or AI algorithms were replaced.
 
 Sanitized CTest 28/28 and focused browser grid/menu/input/UI/ghost checks pass. Native/wasm mixed grids cover both directions and all twelve cars completing a real High Speed lap (final finisher at 6,555/7,283 ticks). See [AI_GRID.md](AI_GRID.md) for precise limits, timing scope and device-performance caveats.
+
+
+## Milestone 23 — original Arcade, Turbo Arcade and Strict modes
+
+The other original gameplay choices are enabled for Quick Race and Time Trial. Selected mode reaches the original config/game state before physics starts, without changes to force equations or mode algorithms. Mode-qualified local PBs preserve legacy Simulation keys; original ghost headers, import setup checks and playback/loop initialization retain the recorded mode. Original challenge setup remains authoritative. Last mode selection persists with backwards-compatible menu preferences.
+
+Sanitized CTest 29/29, stock native/wasm four-mode human/multi-AI and six-wheel/magic motion, mode-qualified ghost/recording checks, profile scoping and focused original browser flows/legacy regressions pass. See [GAMEPLAY_MODES.md](GAMEPLAY_MODES.md).

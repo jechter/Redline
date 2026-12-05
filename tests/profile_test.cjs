@@ -47,3 +47,12 @@ assert.equal(new Profile(catalog,()=>gridStore).best(gridSetup).frames,6000);
 assert.equal(gridProfile.recordLap({...gridSetup,opponents:Array(12).fill('mini.car')},100),false);
 assert.equal(gridProfile.recordLap({...gridSetup,opponents:['diablo.car','500gt.car']},100),false);
 console.log('PASS: full ordered multi-opponent grids remain distinct from solo, legacy one-AI and other counts/orders across persistence.');
+
+const modeStore=memory(),modeProfile=new Profile(catalog,()=>modeStore);
+for(let mode=0;mode<4;mode++)assert.ok(modeProfile.recordLap({...setup,mode},6000-mode*100));
+const modeReload=new Profile(catalog,()=>modeStore);for(let mode=0;mode<4;mode++)assert.equal(modeReload.best({...setup,mode}).frames,6000-mode*100);
+assert.equal(modeReload.key(setup),modeReload.key({...setup,mode:0}));assert.notEqual(modeReload.best({...setup,mode:1}).ruleset,RULESET);
+assert.equal(modeProfile.recordLap({...setup,mode:4},100),false);assert.equal(modeProfile.recordLap({...setup,mode:'1'},100),false);
+console.log('PASS: all four modes retain separate PBs across reload, Simulation legacy keys unchanged, invalid modes rejected.');
+
+assert.equal(modeProfile.normalize({...gridSetup,mode:4}).mode,undefined);

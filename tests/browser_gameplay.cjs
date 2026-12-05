@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');const{chromium}=require('playwright');
+(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
+ const page=await browser.newPage({viewport:{width:1280,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));const base=process.env.REDLINE_URL||'http://127.0.0.1:8080';await page.goto(base);await page.waitForFunction(()=>window.redlineLoading?.wall,null,{timeout:120000});
+ const title=async value=>{await page.waitForFunction(value=>redlinePreview.runtime.UTF8ToString(redlinePreview.runtime._rl_menu_title())===value,value,{timeout:15000});await page.waitForTimeout(300)};
+ const choose=async selection=>{for(let i=0;i<20;i++){const current=await page.evaluate(()=>redlinePreview.runtime._rl_menu_selection());if(current===selection){await page.keyboard.press('Enter');return;}await page.keyboard.press(current<selection?'ArrowDown':'ArrowUp');await page.waitForTimeout(80)}throw new Error('Unreachable item '+selection)};
+ for(let mode=0;mode<4;mode++){
+  await title('');await choose(0);await title('Select Map');await choose(4);await title('Select Gameplay Mode');if(mode===2)await page.locator('#canvas').screenshot({path:'build/proof/gameplay-modes-menu.png'});await choose(mode);await title('Select Car');await page.keyboard.press('Enter');await title('Select Opponents');await choose(6);
+  await page.waitForFunction(mode=>redlinePreview.runtime._rl_menu_status()===2&&redlinePreview.runtime._rl_game_mode()===mode,mode,{timeout:60000});assert.equal(await page.locator('#gameMode').inputValue(),String(mode));assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);assert.equal(await page.locator('#error').textContent(),'');
+  await page.keyboard.press('Escape');await page.keyboard.press('Enter');await page.waitForFunction(()=>redlinePreview.runtime._rl_menu_status()===1);
+ }
+ await title('');await page.reload();await page.waitForFunction(()=>window.redlineLoading?.wall,null,{timeout:120000});assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_menu_pref(9)),3);
+ await title('');await choose(1);await title('Select Map');await choose(4);await title('Select Gameplay Mode');await choose(1);await title('Select Car');await page.keyboard.press('Enter');await page.waitForFunction(()=>redlinePreview.runtime._rl_session_kind()===1&&redlinePreview.runtime._rl_game_mode()===1,null,{timeout:60000});assert.equal(await page.evaluate(()=>redlinePreview.runtime._rl_gl_error()),0);assert.deepEqual(errors,[]);
+ console.log('PASS: original Simulation/Arcade/Turbo Arcade/Strict menu choices reach actual runtime modes, opponents retained, mode preference reload, original Arcade Time Trial flow and GL.');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

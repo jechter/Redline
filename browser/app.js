@@ -68,12 +68,12 @@ function currentGrid(){
 function currentSettings(){
   const grid=currentGrid(),opponents=grid.slice(1).map(([id])=>scene.cars[id].source),opponent=grid[1]?.[0]??-1;
   return {car:scene.cars[car].source,track:scene.tracks[track].source,laps:Number($('laps').value),
-    reverse:$('direction').value==='1',demo:$('driver').value==='1',opponent:scene.cars[opponent]?.source??null,...(opponents.length>1?{opponents}:{}),environment:scene.environments?.[environment]?.source||'daylight.env'};
+    reverse:$('direction').value==='1',demo:$('driver').value==='1',opponent:scene.cars[opponent]?.source??null,...(Number($('gameMode').value)?{mode:Number($('gameMode').value)}:{}),...(opponents.length>1?{opponents}:{}),environment:scene.environments?.[environment]?.source||'daylight.env'};
 }
 function updateProfilePanel(){
   if(!localProfile||!scene)return;
   const selected=currentSettings(),best=localProfile.best(selected);
-  $('personalBestScope').textContent=scene.track.name+' · '+scene.cars[car].name+' · '+(selected.reverse?'Reverse':'Normal')+' · '+(selected.opponent?'Opponent setup':'Solo')+' · '+(scene.environments?.[environment]?.name||'Daylight');
+  $('personalBestScope').textContent=scene.track.name+' · '+scene.cars[car].name+' · '+(selected.reverse?'Reverse':'Normal')+' · '+(selected.opponent?'Opponent setup':'Solo')+' · '+['Simulation','Arcade','Turbo Arcade','Strict'][selected.mode||0]+' · '+(scene.environments?.[environment]?.name||'Daylight');
   $('personalBest').textContent=best?RedlineProfile.formatFrames(best.frames):'—';
   const notices={ready:'Local saving ready',saved:'Saved on this browser',unavailable:'Session only · browser storage unavailable',
     incompatible:'Session only · incompatible/corrupt save left untouched',cleared:'Local saves cleared · current race unchanged',
@@ -196,7 +196,7 @@ async function startDrive(){
   runtime._rl_drive_stop();if(!runtime._rl_environment_select(environment))throw new Error('Invalid environment selection');
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
   runtime._rl_race_colors(menuSession?menuPaint[0]:0,menuSession?menuPaint[1]:0);
-  if(!(menuReplay?runtime._rl_replay_start():withBytes(new Int32Array(grid.flat()).buffer,p=>runtime._rl_race_start_grid(p,grid.length,Number($('laps').value),Number($('driver').value),Number($('direction').value))))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return false;}
+  if(!(menuReplay?runtime._rl_replay_start():withBytes(new Int32Array(grid.flat()).buffer,p=>runtime._rl_race_start_grid(p,grid.length,Number($('laps').value),Number($('driver').value),Number($('direction').value),Number($('gameMode').value))))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return false;}
   if(menuSession&&!menuReplay){runtime._rl_menu_apply();if(runtime._rl_session_kind()===1){const best=localProfile.best(currentSettings());runtime._rl_local_record(best?.frames||0);}}
   if(runtime._rl_session_kind()===1){lastGhostGeneration=runtime._rl_ghost_generation();ghostStatus='';try{const bytes=await RedlinePackages.loadGhost(ghostKey());if(bytes&&!withBytes(bytes,p=>runtime._rl_ghost_import(p,bytes.byteLength)))ghostStatus='Saved ghost unavailable for this setup';}catch{ghostStatus='Ghost is session-only · storage unavailable';}}
   sound?.session(grid.map(([id])=>id));
@@ -207,7 +207,7 @@ async function startDrive(){
   }catch(e){fail(e);return false;}finally{startingDrive=false;trackControls(menuSession);}
 }
 function trackControls(busy){
-  for(const id of ['environment','track','studio','city','drive','car','laps','direction','opponent','opponentCount','driver','clearSaves','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
+  for(const id of ['environment','track','studio','city','drive','car','laps','direction','gameMode','opponent','opponentCount','driver','clearSaves','restartDrive','pauseDrive','reset','rotate','probe','focusProbe'])$(id).disabled=busy;
   for(const button of document.querySelectorAll('[data-drive-key],[data-control-action]'))button.disabled=busy||(view==='drive'&&$('driver').value==='1');
   if(!busy){$('car').disabled=view==='city';$('rotate').disabled=view==='drive';}
 }
@@ -247,7 +247,7 @@ $('soundToggle').onclick=async()=>{if(sound){await sound.toggle();soundLabels();
 $('soundVolume').oninput=()=>{const v=Number($('soundVolume').value)/100;sound?.setVolume(v);if(menuSession)runtime._rl_menu_set_pref(3,v);};
 function soundLabels(){if(sound){$('soundStatus').textContent=sound.status;$('soundToggle').textContent=sound.enabled?(sound.context?.state==='running'?'Mute sound':'Resume sound'):'Enable sound';}}
 $('restartDrive').onclick=startDrive;
-for(const id of ['laps','direction','opponent','opponentCount','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();else saveSelections();};
+for(const id of ['laps','direction','gameMode','opponent','opponentCount','driver'])$(id).onchange=()=>{if(view==='drive')startDrive();else saveSelections();};
 $('pauseDrive').onclick=()=>{const state=driveState();pauseDrive(!state?.[11]);};
 const uiKeyCodes={Escape:8,ArrowUp:1,ArrowDown:2,Enter:6,NumpadEnter:7};
 const uiKeysHeld=new Set();
@@ -310,7 +310,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=grid22',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=modes23',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -333,7 +333,7 @@ requestAnimationFrame(animate);
     if(scene.warnings.length)$('pluginStatus').textContent+=' · '+scene.warnings.join('; ');
   }
   scene.environments ||= [{name:'Daylight',source:'daylight.env'}];
-  loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Quick Race, Time Trial, Challenges, About / Simulation / up to 11 AI opponents. Challenge demonstrations and Time Trial ghosts enabled; multiplayer unavailable.`;
+  loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Quick Race, Time Trial, Challenges, About / Simulation, Arcade, Turbo Arcade, Strict / up to 11 AI opponents. Challenge demonstrations and Time Trial ghosts enabled; multiplayer unavailable.`;
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==(packageBridge?packageBridge.nameAt(runtime._rl_track_source(i)):runtime.UTF8ToString(runtime._rl_track_source(i)))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   if(!packageMode){profileStorageKey+='.generated';menuPrefsKey+='.generated';}
   if(plugins.length){profileStorageKey=RedlineProfile.KEY+'.packages.'+scene.source_sha256;menuPrefsKey+='.'+scene.source_sha256;}
@@ -414,6 +414,7 @@ requestAnimationFrame(animate);
   await ensurePaint(car,0);if(params.get('race')==='1'||params.get('diagnostics')==='1'){await ensureTrack(track);await ensureEnvironment(track,environment);}
   for(const [i,c] of scene.cars.entries()) {$('car').add(new Option(c.name,String(i)));$('opponent').add(new Option('AI · '+c.name,String(i)));}
   $('car').value=String(car);$('laps').value=String(startup.laps);$('direction').value=startup.reverse?'1':'0';$('driver').value=startup.demo?'1':'0';
+  $('gameMode').value=String(startup.mode||0);if(['0','1','2','3'].includes(params.get('mode')))$('gameMode').value=params.get('mode');
   $('opponent').value=String(scene.cars.findIndex(c=>c.source===startup.opponent));
   for(let i=1;i<=11;i++)$('opponentCount').add(new Option(String(i),String(i)));
   const count=Number(params.get('opponents'));$('opponentCount').value=String(Number.isInteger(count)&&count>=1&&count<=11?count:startup.opponents?.length||1);if(params.has('opponents')&&count>=1&&count<=11&&$('opponent').value==='-1')$('opponent').value=String(car);
@@ -457,7 +458,7 @@ function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selec
   menuSession=true;try{const raw=localStorage.getItem(progressKey);if(raw){const p=JSON.parse(raw);if(p.version!==1||p.source!==scene.source_sha256||!Array.isArray(p.data)||p.data.length!==33||p.data.some(x=>!Number.isInteger(x)||x<-2147483648||x>2147483647)||!withBytes(new Int32Array(p.data).buffer,ptr=>runtime._rl_menu_restore_progress(ptr,33)))throw new Error('Unsupported/corrupt progress');}}catch{progressWritable=false;}
   document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
     const raw=localStorage.getItem(menuPrefsKey);
-    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6&&p.values.length!==8&&p.values.length!==9)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
+    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6&&p.values.length!==8&&p.values.length!==9&&p.values.length!==10)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
   }catch{menuPrefsWritable=false;}
 
 }}
@@ -470,9 +471,9 @@ async function menuTick(){
   const p=runtime._rl_menu_input_trace()/4,t=Array.from(runtime.HEAP32.subarray(p,p+7));
   $('inputDebug').textContent=`Menu: ${runtime.UTF8ToString(runtime._rl_menu_title())} (status ${status})\nKeys queued/read: ${t[0]}/${t[1]}; pending: ${t[6]}; last queued/read: ${t[4]}/${t[5]}\nFlushes: ${t[2]}; focus changes: ${t[3]}; focused: ${document.hasFocus()}\n${inputEvents.join('\n')}`;
  }
- const values=Array.from({length:9},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
+ const values=Array.from({length:10},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
  const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem(menuPrefsKey,encoded);}catch{menuPrefsWritable=false;}}
- if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+10));if(!q[0]||q[1]===menuLastRequest)return;
+ if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+11));if(!q[0]||q[1]===menuLastRequest)return;
  // Acknowledgement is consumed only when the suspended C++ loop resumes.
  // Never execute the same asset/race handoff twice in that interval.
  menuLastRequest=q[1];menuRequestBusy=true;
@@ -480,7 +481,7 @@ async function menuTick(){
   if(q[0]===4)await new Promise(resolve=>{bindingCapture={action:q[2],resolve};});
   else if(q[0]===2)await ensurePaint(q[2],q[3]);
   else if(q[0]===1||q[0]===3){
-   menuReplay=q[0]===3;
+   menuReplay=q[0]===3;$('gameMode').value=String(q[10]);
    if(!menuReplay){const p=runtime._rl_menu_grid()/4;menuGrid=Array.from({length:runtime.HEAP32[p]},(_,i)=>[runtime.HEAP32[p+1+i*2],runtime.HEAP32[p+2+i*2]]);}else menuGrid=null;
    await ensureTrack(q[6]);await ensureEnvironment(q[6],q[9]);if(!runtime._rl_environment_select(q[9]))throw new Error('Menu weather unavailable');await ensurePaint(q[2],q[3]);if(q[4]>=0)await ensurePaint(q[4],q[5]);
    const spans=runtime._rl_select_track(q[6]);if(spans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));track=q[6];scene.track=scene.tracks[track];$('track').value=String(track);trackProbe(spans);

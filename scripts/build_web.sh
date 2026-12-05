@@ -12,6 +12,7 @@ if [ "$(uname -s)" = Darwin ]; then LIB=build/native/tools/asset/libredline_lzrw
 python3 tools/asset/audit_dependencies.py data.redplug --decoder "$LIB" --output build/dependency-audit.json
 python3 tools/asset/build_preview.py data.redplug --decoder "$LIB" --output build/web/assets
 python3 tools/asset/build_runtime.py data.redplug --decoder "$LIB" --output build/web/assets/runtime.rlbin
+build/native/gameplay_runtime_test data.redplug
 build/native/grid_runtime_test data.redplug
 build/native/driver_runtime_test
 build/native/input_runtime_test data.redplug

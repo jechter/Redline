@@ -9,7 +9,7 @@ requirements, scoring and medal/unlocked-car displays are used.
 
 ## Time Trial
 
-- Original map/weather → Simulation → car/paint flow, no opponent selector.
+- Original map/weather → original gameplay mode → car/paint flow, no opponent selector.
 - Unlimited `numLaps=-1` session with the original 700-metre run-up on loop tracks,
   start-line lap timing, best/last lap HUD and original Escape Cancel/Exit/Retry.
 - The portable finite-race safety bounds no longer stop checkpoint bookkeeping
@@ -21,7 +21,7 @@ requirements, scoring and medal/unlocked-car displays are used.
   when starting a session. No online/verified-record claims are made.
 - Ghost recording/playback is **not** restored; neither are challenge replay
   demonstrations. AI/opponent Time Trial is rejected rather than advertising an
-  unsupported mode. Simulation remains the supported physics mode.
+  unsupported mode. Simulation, Arcade, Turbo Arcade and Strict are supported; see [mode details and mode-qualified records/ghosts](GAMEPLAY_MODES.md).
 
 ## Challenges
 
