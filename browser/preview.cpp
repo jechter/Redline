@@ -14,6 +14,7 @@
 #include "road_runtime.h"
 #include "vehicle_runtime.h"
 #include "fixed_step.h"
+#include "replay_runtime.h"
 #include "effects_runtime.h"
 #include "roads.h"
 #include "render_policy.h"
@@ -157,7 +158,7 @@ static void renderMenuCar(){
         // Original UseMaterial2 bypasses baked lighting during lightning.
         if(activeScene>=100&&PortableLightning())lightTexture=-1;
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,lightTexture<0?white:textures[lightTexture]);
-        if(d.lightRef>=0){glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);}if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);glBindVertexArray(meshes[d.mesh].vao);
+        if(d.lightRef>=0){glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.lightFlags&8)?GL_CLAMP_TO_EDGE:GL_REPEAT);}if((d.flags&1)||d.actor==2)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);glBindVertexArray(meshes[d.mesh].vao);
     };
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDisable(GL_BLEND);
     for(int pass=0;pass<2;pass++){glUniform1i(phaseLoc,pass);for(const auto& item:items)if(bool(item.d->flags&2)==bool(pass)){bind(item);glDrawArrays(GL_TRIANGLES,item.d->first,item.d->count);}}
@@ -223,7 +224,7 @@ static void render() {
     std::fill(renderStats,renderStats+5,0u);
     // Resolve every world/actor transform once; the same matrices feed all passes.
     for(const auto& d:draws){
-        auto* actor=activeScene==101&&d.actor>=0?PortableRaceCar(d.actor):nullptr;
+        auto* actor=activeScene==101&&d.actor>=0?(d.actor==2?PortableGhost():PortableRaceCar(d.actor)):nullptr;
         bool moving=actor!=nullptr;
         bool mapVisible=d.scene==100&&(d.track<0||d.track==selectedTrack);
         bool visible=activeScene==101?(moving||mapVisible):(d.actor<0&&d.scene==activeScene&&(d.scene!=100||mapVisible));
@@ -255,7 +256,7 @@ static void render() {
         }
         std::memcpy(item.model,model,sizeof(model));std::memcpy(item.normals,normals,sizeof(normals));
         prepared.push_back(item);
-        if(redline::UsesAlpha(d.flags))for(int first=d.first;first<d.first+d.count;first+=3){
+        if(d.actor==2||redline::UsesAlpha(d.flags))for(int first=d.first;first<d.first+d.count;first+=3){
             const auto& c=meshes[d.mesh].triangleCenters[first/3];
             float x=c.x*model[0][0]+c.y*model[1][0]+c.z*model[2][0]+model[3][0];
             float y=c.x*model[0][1]+c.y*model[1][1]+c.z*model[2][1]+model[3][1];
@@ -270,7 +271,7 @@ static void render() {
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,d.texture<0?white:textures[d.texture]);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,(d.flags&(8|64))?GL_CLAMP_TO_EDGE:GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,(d.flags&(8|128))?GL_CLAMP_TO_EDGE:GL_REPEAT);
-        if(d.flags&1)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
+        if((d.flags&1)||d.actor==2)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
         int lightTexture=d.light;
         if(activeScene>=100&&gEnvironment&&d.lightRef>=0){auto found=environmentLights.find({d.lightRef,gEnvironment->envFlags});if(found!=environmentLights.end())lightTexture=found->second.texture;}
         // Original UseMaterial2 bypasses baked lighting during lightning.
@@ -284,7 +285,7 @@ static void render() {
     // alpha material. Zero-alpha holes never write depth; no tire-specific rules.
     for(int phase=0;phase<2;phase++){
         glUniform1i(phaseLoc,phase);
-        for(const auto& item:prepared){const auto& d=*item.source;if(redline::UsesAlpha(d.flags)!=(phase==1))continue;
+        for(const auto& item:prepared){const auto& d=*item.source;if(d.actor==2||redline::UsesAlpha(d.flags)!=(phase==1))continue;
             bindDraw(item);glDrawArrays(GL_TRIANGLES,d.first,d.count);++renderStats[phase];
         }
     }
@@ -304,6 +305,7 @@ static void render() {
         glUniform1i(phaseLoc,2);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);
         for(size_t begin=0;begin<transparent.size();){size_t end=begin+1;
             while(end<transparent.size()&&transparent[end].draw==transparent[begin].draw)++end;
+            bool ghost=prepared[transparent[begin].draw].source->actor==2;glUniform1i(phaseLoc,ghost?3:2);glBlendFunc(ghost?GL_ONE:GL_SRC_ALPHA,ghost?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);
             bindDraw(prepared[transparent[begin].draw]);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,transparentIndices);
             glDrawElements(GL_TRIANGLES,int((end-begin)*3),GL_UNSIGNED_INT,reinterpret_cast<void*>(begin*3*sizeof(std::uint32_t)));
             ++renderStats[3];begin=end;
@@ -386,9 +388,18 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_direction(int car,int laps,int opponent,i
         for(int actor=0;actor<PortablePlayerCount();actor++)for(size_t i=0;i<originals;i++)if(draws[i].scene==paintScene(driveCars[actor],drivePaint[actor])){
             Draw instance=draws[i];instance.actor=actor;draws.push_back(instance);
         }
+        if(laps==-1)for(size_t i=0;i<originals;i++)if(draws[i].scene==paintScene(car,drivePaint[0])){Draw instance=draws[i];instance.actor=2;draws.push_back(instance);}
         driveRunning=true;drivePaused=driveFault=false;driveClock.reset();lastDriveTime=0;runtimeError.clear();return 1;
     }catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}
 }
+EMSCRIPTEN_KEEPALIVE int rl_replay_start(){try{const auto& info=PortablePendingReplay();auto& cars=redline::menus::Cars();int car=-1;for(int i=0;i<int(cars.size());i++)if(FileGetReference(const_cast<char*>(cars[i].c_str()))==info.playerCars[0])car=i;auto* map=static_cast<tMapInfo*>(FileGetParsedDataPtr(info.map,kParserTypeMapInfoDesc,sizeof(tMapInfo)));if(!rl_race_start_direction(car,info.numLaps,-1,0,bool(info.reverse)^bool(map->reverse)))return 0;PortableReplayActivate();return 1;}catch(const std::exception& e){driveRunning=false;PortableStopVehicle();draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.actor>=0;}),draws.end());runtimeError=e.what();return 0;}}
+EMSCRIPTEN_KEEPALIVE void rl_ghost_clear(){PortableClearGhost();}
+EMSCRIPTEN_KEEPALIVE int rl_ghost_generation(){return PortableGhostGeneration();}
+EMSCRIPTEN_KEEPALIVE int rl_ghost_frames(){return PortableGhostFrames();}
+EMSCRIPTEN_KEEPALIVE int rl_ghost_visible(){return PortableGhost()!=nullptr;}
+EMSCRIPTEN_KEEPALIVE const uint8_t* rl_ghost_bytes(){return PortableGhostBytes();}
+EMSCRIPTEN_KEEPALIVE int rl_ghost_size(){return int(PortableGhostSize());}
+EMSCRIPTEN_KEEPALIVE int rl_ghost_import(const uint8_t* p,int n){try{return n>0&&PortableImportGhost(p,n);}catch(const std::exception& e){runtimeError=e.what();return 0;}}
 EMSCRIPTEN_KEEPALIVE int rl_race_start(int car,int laps,int opponent,int demo){return rl_race_start_direction(car,laps,opponent,demo,0);}
 EMSCRIPTEN_KEEPALIVE int rl_drive_start(int car,int laps){return rl_race_start(car,laps,-1,0);}
 EMSCRIPTEN_KEEPALIVE void rl_drive_stop(){
@@ -448,7 +459,7 @@ EMSCRIPTEN_KEEPALIVE void rl_menu_blur(int hidden){redline::menus::Blur(hidden!=
 EMSCRIPTEN_KEEPALIVE void rl_menu_race_end(){redline::menus::RaceEnded();}
 EMSCRIPTEN_KEEPALIVE const int* rl_menu_progress(){return redline::menus::Progress();}
 EMSCRIPTEN_KEEPALIVE int rl_menu_restore_progress(const int* data,int count){return redline::menus::RestoreProgress(data,count);}
-EMSCRIPTEN_KEEPALIVE int rl_session_kind(){return gGameInfo?(gGameInfo->maxTime>0?2:gGameInfo->numLaps==-1?1:0):0;}
+EMSCRIPTEN_KEEPALIVE int rl_session_kind(){return gReplay?3:gGameInfo?(gGameInfo->maxTime>0?2:gGameInfo->numLaps==-1?1:0):0;}
 EMSCRIPTEN_KEEPALIVE void rl_local_record(int frames){gLocalRecord=std::max(0,frames);}
 EMSCRIPTEN_KEEPALIVE void rl_menu_apply(){redline::menus::ApplyRaceOptions();}
 EMSCRIPTEN_KEEPALIVE float rl_menu_pref(int index){return redline::menus::Preference(index);}
@@ -544,7 +555,7 @@ uniform sampler2D diffuseMap,lightMap;uniform int flags,phase;uniform float fogD
 uniform bool environmentLighting,authoredFog;uniform vec3 sunDirection,ambientLight,sunLight,fogColor;uniform vec2 fogRange;
 out vec4 color;
 void main(){vec4 c=texture(diffuseMap,texcoord);
-if((flags&16)!=0&&c.a<=0.5)discard;
+if(phase!=3&&(flags&16)!=0&&c.a<=0.5)discard;
 // Exact complement between the depth-writing solid core and blended fringe.
 if(phase==1&&c.a<solidAlpha)discard;
 if(phase==2&&(c.a<=0.0||c.a>=solidAlpha))discard;
@@ -553,7 +564,7 @@ if((flags&2048)==0){
     vec3 normal=normalize(n);if((flags&1)!=0&&!gl_FrontFacing)normal=-normal;
     illumination=environmentLighting?ambientLight+sunLight*max(dot(normal,sunDirection),0.0):vec3(0.55+0.45*abs(dot(normalize(n),normalize(vec3(.4,.8,.5)))));
 }
-vec3 rgb=c.rgb*texture(lightMap,lightcoord).rgb*illumination;
+vec3 rgb=c.rgb*(phase==3?vec3(1):texture(lightMap,lightcoord).rgb)*illumination;
 
 if((flags&16777216)!=0)rgb=vec3(.1,.95,.7);
 float fog=authoredFog?clamp((depth-fogRange.x)/(fogRange.y-fogRange.x),0.0,1.0):1.0-exp(-max(depth,0.0)*fogDensity);rgb=mix(rgb,fogColor,fog);

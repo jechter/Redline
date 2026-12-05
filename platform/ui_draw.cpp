@@ -109,6 +109,7 @@ void Reset(){frame.vertices.clear();frame.batches.clear();messages.clear();heldK
 int Key(int key,bool down){
     if(key<=kInterfaceKeyNone||key>=kInterfaceNumKeys||!gViewedEntity)return 0;
     heldKeys[key]=down;
+    if(gReplay&&key==kInterfaceKeyEsc&&down)return 1;
     if(gInputEscMode)HandleEscModeInput();
     else if(key==kInterfaceKeyEsc&&down){
         const auto& p=*static_cast<tCarPhysics*>(gViewedEntity->physics);

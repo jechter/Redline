@@ -9,9 +9,12 @@ $('clearPlugins').onclick=async()=>{try{await RedlinePackages.save([]);location.
 $('applyPlugins').onclick=async()=>{try{const files=Array.from($('pluginFiles').files);if(!files.length)throw new Error('Select one or more .redplug files first');await RedlinePackages.save(files);location.href=location.pathname+'?packages=1';}catch(e){$('pluginStatus').textContent=e.message;}};
 let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
 let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null, ensurePaint=null, ensureEnvironment=null;
-let environment=0,startingDrive=false;
+let environment=0,startingDrive=false,menuReplay=false;
 let profileStorageKey=RedlineProfile.KEY,menuPrefsKey='redline.browser.menu-options.v1';
 let progressKey='',progressWritable=true,lastProgress='';
+let lastGhostGeneration=-1,ghostStatus='';
+function ghostKey(){return profileStorageKey+':'+scene.source_sha256+':'+RedlineProfile.RULESET+':'+localProfile.key(currentSettings());}
+function captureGhost(){if(!runtime||runtime._rl_session_kind()!==1)return;const generation=runtime._rl_ghost_generation();if(generation===lastGhostGeneration)return;lastGhostGeneration=generation;const n=runtime._rl_ghost_size(),p=runtime._rl_ghost_bytes();if(!n||!p)return;const bytes=runtime.HEAPU8.slice(p,p+n),key=ghostKey();RedlinePackages.saveGhost(key,bytes).catch(()=>{ghostStatus='Ghost is session-only · storage unavailable';updateProfilePanel();});}
 let menuSession=false,menuPaint=[0,0],menuRequestBusy=false,menuLastRequest=0,menuAudioAttempted=false,menuPrefsWritable=true;
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
@@ -67,14 +70,14 @@ function updateProfilePanel(){
   const notices={ready:'Local saving ready',saved:'Saved on this browser',unavailable:'Session only · browser storage unavailable',
     incompatible:'Session only · incompatible/corrupt save left untouched',cleared:'Local saves cleared · current race unchanged',
     'clear-failed':'Session cleared · stored data could not be removed'};
-  $('saveStatus').textContent=notices[localProfile.status];
+  $('saveStatus').textContent=notices[localProfile.status]+(ghostStatus?' · '+ghostStatus:'');
 }
 function saveSelections(){if(localProfile){localProfile.setSettings(currentSettings());updateProfilePanel();}}
 function skipPastLaps(){
   const ptr=runtime?._rl_race_state();if(lapCapture&&ptr)lapCapture.seen=Math.max(0,Math.floor(runtime.HEAPF32[ptr/4+2]));
 }
 function captureLaps(race){
-  if(runtime._rl_session_kind()===2)return;
+  if([2,3].includes(runtime._rl_session_kind()))return;
   if(race[1]===-1){if(!localProfile||!lapCapture)return;if(race[2]>lapCapture.seen){const frames=runtime._rl_record_lap_frames(race[2]);if(localProfile.recordLap(lapCapture.settings,frames,{ai:race[15]!==0,disqualified:race[5]!==0}))updateProfilePanel();lapCapture.seen=race[2];}return;}
   if(!localProfile||!lapCapture||!Number.isInteger(race[2])||race[2]<lapCapture.seen||race[2]>100||!Number.isInteger(race[1])||race[2]>race[1])return;
   let changed=false;
@@ -87,8 +90,8 @@ function captureLaps(race){
 $('clearSaves').onclick=()=>{
   if(!localProfile)return;
   const wasPaused=view!=='drive'||Boolean(driveState()?.[11]);if(view==='drive')pauseDrive(true);
-  if(confirm('Clear Redline settings and personal-best laps on this browser? The current race will continue.')){
-    localProfile.clear();skipPastLaps();updateProfilePanel();
+  if(confirm('Clear Redline settings, personal-best laps and saved ghosts on this browser? Challenge progress is unchanged. The current race will continue.')){
+    localProfile.clear();runtime._rl_ghost_clear();RedlinePackages.clearGhosts(profileStorageKey).catch(()=>{ghostStatus='Saved ghost removal unavailable';updateProfilePanel();});skipPastLaps();updateProfilePanel();
   }
   if(view==='drive'&&!wasPaused&&!document.hidden)pauseDrive(false);
 };
@@ -105,7 +108,7 @@ function reset() {
   camera();
 }
 function selectView(next) {
-  if(view==='drive'&&next!=='drive'){const ptr=runtime._rl_race_state();if(ptr)captureLaps(Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+21)));clearDriveInput();runtime._rl_drive_stop();}
+  if(view==='drive'&&next!=='drive'){captureGhost();const ptr=runtime._rl_race_state();if(ptr)captureLaps(Array.from(runtime.HEAPF32.subarray(ptr/4,ptr/4+21)));clearDriveInput();runtime._rl_drive_stop();}
   view=next; $('studio').setAttribute('aria-pressed',String(view==='studio'));
   $('city').setAttribute('aria-pressed',String(view==='city'));
   $('drive').setAttribute('aria-pressed',String(view==='drive'));
@@ -115,11 +118,13 @@ function selectView(next) {
   if(view!=='drive'){sound?.stop();}
   for(const button of document.querySelectorAll('[data-drive-key]'))button.disabled=view==='drive'&&$('driver').value==='1';
   $('caption').textContent=view==='drive'?($('driver').value==='1'?'Watching original AI · R reset · P pause · M sound · Drag camera':'W/A/S/D · Space handbrake · R reset · P pause · M sound · Drag camera'):'Drag to orbit · Scroll / pinch to zoom · Shift-drag to pan';
+  if(view==='drive'&&menuReplay)$('caption').textContent='Original recorded replay · Esc return · P pause · R restart · Drag camera';
   $('contact').hidden=view!=='city';
   $('title').textContent=view==='city'?scene.track.name:view==='drive'?scene.cars[car].name+($('driver').value==='1'?' · AI demo':$('opponent').value==='-1'?' · solo race':' · race'):scene.cars[car].name;
   if(view==='drive'&&$('direction').value==='1')$('title').textContent+=' · Reverse';
   $('sceneLabel').textContent=view==='city'?'Original track geometry':view==='drive'?'Original physics · 75 Hz':'Original vehicle geometry';
   $('status').textContent=view==='drive'?'Original physics · AI + scenery + race rules':'Ready · Original assets / WASM renderer';
+  if(view==='drive'&&menuReplay){$('sceneLabel').textContent='Original recorded replay · 75 Hz';$('title').textContent=scene.cars[car].name+' · replay';}
   $('mass').textContent=Math.round(runtime._rl_car_value(car,0)).toLocaleString()+' kg';
   $('power').textContent=Math.round(runtime._rl_car_value(car,1)/1000)+' kW';
   reset();
@@ -160,8 +165,9 @@ async function startDrive(){
   runtime._rl_drive_stop();if(!runtime._rl_environment_select(environment))throw new Error('Invalid environment selection');
   clearDriveInput();driveFaultReported=false;$('error').textContent='';auto=false;$('rotate').setAttribute('aria-pressed','false');
   runtime._rl_race_colors(menuSession?menuPaint[0]:0,menuSession?menuPaint[1]:0);
-  if(!runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return false;}
-  if(menuSession){runtime._rl_menu_apply();if(runtime._rl_session_kind()===1){const best=localProfile.best(currentSettings());runtime._rl_local_record(best?.frames||0);}}
+  if(!(menuReplay?runtime._rl_replay_start():runtime._rl_race_start_direction(car,Number($('laps').value),Number($('opponent').value),Number($('driver').value),Number($('direction').value)))){fail(new Error(runtime.UTF8ToString(runtime._rl_runtime_error())));return false;}
+  if(menuSession&&!menuReplay){runtime._rl_menu_apply();if(runtime._rl_session_kind()===1){const best=localProfile.best(currentSettings());runtime._rl_local_record(best?.frames||0);}}
+  if(runtime._rl_session_kind()===1){lastGhostGeneration=runtime._rl_ghost_generation();ghostStatus='';try{const bytes=await RedlinePackages.loadGhost(ghostKey());if(bytes&&!withBytes(bytes,p=>runtime._rl_ghost_import(p,bytes.byteLength)))ghostStatus='Saved ghost unavailable for this setup';}catch{ghostStatus='Ghost is session-only · storage unavailable';}}
   sound?.session([car,...(Number($('opponent').value)>=0?[Number($('opponent').value)]:[])]);
   lapCapture={settings:currentSettings(),seen:0};if(!menuSession)saveSelections();
   selectView('drive');$('pauseDrive').textContent='Pause · P';canvas.focus();
@@ -271,7 +277,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=modes18',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=replays19-final',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -294,7 +300,7 @@ requestAnimationFrame(animate);
     if(scene.warnings.length)$('pluginStatus').textContent+=' · '+scene.warnings.join('; ');
   }
   scene.environments ||= [{name:'Daylight',source:'daylight.env'}];
-  loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Quick Race, Time Trial, Challenges, About / Simulation / one opponent. Multiplayer and replays unavailable.`;
+  loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Quick Race, Time Trial, Challenges, About / Simulation / one opponent. Challenge demonstrations and Time Trial ghosts enabled; multiplayer unavailable.`;
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==(packageBridge?packageBridge.nameAt(runtime._rl_track_source(i)):runtime.UTF8ToString(runtime._rl_track_source(i)))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
   if(!packageMode){profileStorageKey+='.generated';menuPrefsKey+='.generated';}
   if(plugins.length){profileStorageKey=RedlineProfile.KEY+'.packages.'+scene.source_sha256;menuPrefsKey+='.'+scene.source_sha256;}
@@ -392,8 +398,8 @@ requestAnimationFrame(animate);
     $('wheelContacts').textContent=Math.round(state[7])+' / '+scene.cars[car].numWheels;$('countdown').textContent=state[11]?'Paused':state[12]>0?state[12].toFixed(1)+' s':'Go';
     const racePtr=runtime._rl_race_state()/4;
     const race=Array.from(runtime.HEAPF32.subarray(racePtr,racePtr+21));window.redlineRace=race;
-    sound?.update(!state[11]&&!race[4]&&!document.hidden);soundLabels();
-    if(!menuSession||[-1,1,3].includes(Number($('laps').value)))captureLaps(race);
+    sound?.update(!state[11]&&(!race[4]||runtime._rl_session_kind()===3)&&!document.hidden);soundLabels();
+    if(!menuSession||[-1,1,3].includes(Number($('laps').value)))captureLaps(race);captureGhost();
     const clock=seconds=>{const hundredths=Math.round(Math.max(0,seconds)*100);return Math.floor(hundredths/6000)+':'+String(Math.floor(hundredths/100)%60).padStart(2,'0')+'.'+String(hundredths%100).padStart(2,'0');};
     $('racePosition').textContent=race[13]+' / '+race[12];
     $('opponentState').textContent=race[12]<2?'None':race[17]?'Finished':Math.round(race[16])+' km/h · lap '+race[18];
@@ -414,7 +420,7 @@ function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selec
   menuSession=true;try{const raw=localStorage.getItem(progressKey);if(raw){const p=JSON.parse(raw);if(p.version!==1||p.source!==scene.source_sha256||!Array.isArray(p.data)||p.data.length!==33||p.data.some(x=>!Number.isInteger(x)||x<-2147483648||x>2147483647)||!withBytes(new Int32Array(p.data).buffer,ptr=>runtime._rl_menu_restore_progress(ptr,33)))throw new Error('Unsupported/corrupt progress');}}catch{progressWritable=false;}
   document.body.classList.add('originalShell');trackControls(true);showMenuView();try{
     const raw=localStorage.getItem(menuPrefsKey);
-    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||p.values.length!==5||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
+    if(raw){if(raw.length>4096)throw new Error('Oversized menu options');const p=JSON.parse(raw);if(p?.version!==1||!Array.isArray(p.values)||(p.values.length!==5&&p.values.length!==6)||p.values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new Error('Unsupported menu options');if(p.source===scene.source_sha256)p.values.forEach((v,i)=>runtime._rl_menu_set_pref(i,v));}
   }catch{menuPrefsWritable=false;}
 
 }}
@@ -427,7 +433,7 @@ async function menuTick(){
   const p=runtime._rl_menu_input_trace()/4,t=Array.from(runtime.HEAP32.subarray(p,p+7));
   $('inputDebug').textContent=`Menu: ${runtime.UTF8ToString(runtime._rl_menu_title())} (status ${status})\nKeys queued/read: ${t[0]}/${t[1]}; pending: ${t[6]}; last queued/read: ${t[4]}/${t[5]}\nFlushes: ${t[2]}; focus changes: ${t[3]}; focused: ${document.hasFocus()}\n${inputEvents.join('\n')}`;
  }
- const values=Array.from({length:5},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
+ const values=Array.from({length:6},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
  const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem(menuPrefsKey,encoded);}catch{menuPrefsWritable=false;}}
  if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+10));if(!q[0]||q[1]===menuLastRequest)return;
  // Acknowledgement is consumed only when the suspended C++ loop resumes.
@@ -435,7 +441,8 @@ async function menuTick(){
  menuLastRequest=q[1];menuRequestBusy=true;
  try{
   if(q[0]===2)await ensurePaint(q[2],q[3]);
-  else if(q[0]===1){
+  else if(q[0]===1||q[0]===3){
+   menuReplay=q[0]===3;
    await ensureTrack(q[6]);await ensureEnvironment(q[6],q[9]);if(!runtime._rl_environment_select(q[9]))throw new Error('Menu weather unavailable');await ensurePaint(q[2],q[3]);if(q[4]>=0)await ensurePaint(q[4],q[5]);
    const spans=runtime._rl_select_track(q[6]);if(spans<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));track=q[6];scene.track=scene.tracks[track];$('track').value=String(track);trackProbe(spans);
    environment=q[9];$('environment').value=String(environment);car=q[2];menuPaint=[q[3],q[5]];$('car').value=String(car);$('opponent').value=String(q[4]);$('direction').value=String(q[8]);$('driver').value='0';

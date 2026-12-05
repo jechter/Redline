@@ -164,7 +164,9 @@ int InterfaceRunChallengeMenu(tChallenge *chal,int index)
 				RunChallenge(chal,index);
 				break;
 			case kShowReplayItem:
-#ifndef REDLINE_PORTABLE_UI
+#ifdef REDLINE_PORTABLE_UI
+                redline::menus::PlayReplay(chal->replay);
+#else
 				LogLoad(chal->replay,&gInterfaceGInfo);
 				gGameEnd=false;
 				gGameInfo=&gInterfaceGInfo;

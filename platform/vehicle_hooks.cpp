@@ -15,9 +15,7 @@ const std::vector<SoundEvent>& PortableSoundEvents(){return events;}
 void PortableClearSoundEvents(){events.clear();}
 void CarPlayCrashNoise(tGameEntity* e,tFileRef sound,float volume){for(int i=0;i<PortablePlayerCount();i++)if(PortableRaceCar(i)==e){PortableSoundEvent(sound,volume,i);break;}}
 void FFBJolt(float,float,float){}
-// Online records and ghost recording remain disabled in the offline session.
+// Online records remain disabled; offline packet/ghost capture is in replay_runtime.cpp.
 int gReplayIndex=0;
 void TrackerRegisterLapTime(tFileRef,tFileRef,int,int,int){}
 void TrackerWaitForLapTimeRegistry(){}
-void LogToGhostLog(){}
-void LogReset(){}

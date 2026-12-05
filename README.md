@@ -12,7 +12,7 @@ Original rain/snow, lightning, layered stencil headlights and light sprites are 
 
 See [the full content catalog, original visibility rules and remaining weather/rendering limits](docs/CONTENT_CATALOG.md).
 
-See [Time Trial, Challenges, About and local-progress details](docs/MENU_MODES.md). Challenge demonstrations and Time Trial ghost replays remain unavailable.
+See [Time Trial, Challenges, About and local-progress details](docs/MENU_MODES.md). Challenge demonstrations and Time Trial ghosts/best-lap replays are now enabled; see [replay behavior, storage and fidelity limits](docs/REPLAYS.md).
 
 ## Packages and loading diagnostics
 
@@ -68,7 +68,7 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 - `packer/`: original packer/public-domain LZRW3-A sources, retained unchanged.
 - `platform/`: independently written portable support.
 - `browser/`: WebGL renderer, browser platform adapters and optional diagnostic tools.
-- Local-race limitations: one optional AI opponent, full stock catalog plus compatible added plug-in content; no replay/multiplayer or full rendering/audio parity yet; original challenge progression is browser-local. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
+- Local-race limitations: one optional AI opponent, full stock catalog plus compatible added plug-in content; no multiplayer, automatic replay cameras or full rendering/audio parity yet; original challenge progression is browser-local. Model-only buildings remain visual-only, as in the original loader; solid map entities use their original boxes. Race timing excludes the five-second countdown; individual laps start at the start-line crossing. Focus loss/tab hiding pauses the simulation. Under overload, bounded catch-up drops excess wall time rather than changing the physics step.
 - `tools/asset/`: bounded decompressor, checked disk readers, dependency audit and preview-bundle builder.
 - `tests/`: native, wasm-compatible core/decoder tests and browser smoke test.
 - `build/`: ignored generated output. Never commit generated textures/meshes alongside the source data.
@@ -81,6 +81,11 @@ See [the porting plan](docs/WASM_PORT_PLAN.md) and [current milestone report](do
 `./scripts/build_web.sh` runs stock integration tests after generating the bootstrap. `./scripts/test_runtime_wasm.sh` runs the same suites in Node and compares native/wasm traces. With the HTTP server running and Playwright installed:
 
 ```sh
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_replays.cjs
+# Generate the controlled ghost fixture before browser_ghosts.cjs:
+mkdir -p build/proof
+build/native/replay_runtime_test data.redplug build/proof/fixture-personal-ghost.redlog
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_ghosts.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_modes.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_lightmaps.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_weather.cjs

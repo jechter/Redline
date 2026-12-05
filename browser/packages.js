@@ -555,7 +555,57 @@
     if (tag(0, 4) === 'RIFF' && tag(8, 4) === 'WAVE') return context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     throw new Error('Unsupported plug-in audio format');
   }
+  async function ghostOp(fn, transform) {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('redline.ghosts.v1', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('clips', {keyPath: 'key'});
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction('clips', 'readwrite'), store = tx.objectStore('clips'), op = fn(store);
+          let value;
+          op.onsuccess = () => {
+            try { value = transform ? transform(store, op.result) : op.result; }
+            catch (e) { tx.abort(); reject(e); }
+          };
+          tx.oncomplete = () => { db.close(); resolve(value); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || new Error('Ghost storage failed')); };
+        } catch (e) { db.close(); reject(e); }
+      };
+    });
+  }
+  async function loadGhost(key) {
+    const row = await ghostOp(s => s.get(key));
+    if (!row) return null;
+    need(row.version === 1 && row.blob instanceof Blob && row.blob.size > 0 && row.blob.size <= 20 * 1048576, 'Unknown/corrupt saved ghost left untouched');
+    return row.blob.arrayBuffer();
+  }
+  async function clearGhosts(prefix) {
+    await ghostOp(s => s.getAllKeys(), (store, keys) => { for (const key of keys) if (key.startsWith(prefix + ':')) store.delete(key); });
+  }
+  async function saveGhost(key, bytes) {
+    need(key.length <= 2048 && bytes.byteLength >= 1492 && bytes.byteLength <= 20 * 1048576, 'Ghost storage limit exceeded');
+    const frames = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1488);
+    need(frames > 0 && frames <= 75 * 86400, 'Invalid ghost duration');
+    // Compare, evict and replace in ONE serialized transaction, including tabs.
+    await ghostOp(s => s.getAll(), (store, all) => {
+      const old = all.find(r => r.key === key);
+      if (old) {
+        need(old.version === 1 && old.blob instanceof Blob && old.frames > 0, 'Unknown/corrupt saved ghost left untouched');
+        if (old.frames <= frames) return;
+      }
+      const rows = all.filter(r => r.key !== key).sort((a, b) => a.updated - b.updated);
+      let total = rows.reduce((n, r) => n + (r.blob?.size || 0), 0) + bytes.byteLength;
+      while (rows.length >= 64 || total > 64 * 1048576) {
+        const row = rows.shift(); need(row, 'Ghost cache full');
+        total -= row.blob?.size || 0; store.delete(row.key);
+      }
+      store.put({key, version: 1, updated: Date.now(), frames, blob: new Blob([bytes])});
+    });
+  }
   root.RedlinePackages = {
+    loadGhost,saveGhost,clearGhosts,
     PackageScene,
     loadBase,
     importBase,

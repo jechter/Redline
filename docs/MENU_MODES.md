@@ -1,5 +1,7 @@
 # Original Time Trial, Challenges and About (milestone 18)
 
+**Update:** [milestone 19](REPLAYS.md) enables the challenge demonstrations and Time Trial ghosts/best-lap replays listed as missing below.
+
 The original main menu now enables **Time Trial**, **Challenges**, and **About**.
 Multiplayer remains disabled. No replacement menu/layout or invented progression
 has been added; the original C++ selection, credit text, challenge definitions,

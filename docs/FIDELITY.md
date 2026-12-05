@@ -69,3 +69,8 @@ Original precipitation/screen-drop routines and authored rain/Snow definitions a
 ## Missing main-menu modes (milestone 18)
 
 Original Time Trial, Challenges and About now run instead of being disabled. Challenge scoring/requirements/unlocks remain in `source/challenges.cpp`; the host returns actual eligible human completion frames and persists its original progress mask/records locally. Unlimited Time Trial uses the original run-up/checkpoint counters and existing weather-scoped local PB storage. Original credit text/font/scrolling are retained. Multiplayer, replay demonstrations and ghosts remain disabled. See [MENU_MODES.md](MENU_MODES.md).
+
+
+## Recorded playback and ghosts (milestone 19)
+
+Challenge demonstrations use original `.sredlog` packets, not newly driven AI. Original replay-aware car physics, logging cadence, packet quantization, lap hooks, ghost motion and additive material semantics are connected through a checked offline adapter. Saved ghosts are scoped to data/ruleset/setup and never count as live results. Automatic replay camera choreography remains unported rather than replaced with invented behavior. [REPLAYS.md](REPLAYS.md) records format limits, storage bounds and native/wasm/browser proof.
