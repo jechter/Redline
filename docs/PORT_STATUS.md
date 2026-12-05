@@ -559,3 +559,10 @@ Sanitized CTest 30/30, native/wasm controlled multi-car recorded-motion/RNG chec
 ## Milestone 25 — restore authored AI paints and original color selection
 
 Removed the adapter's all-Mini/color-0 opponent override and repaired the legacy `opponentColors` parser type (file reference → integer, matching authored config/writeout). Original default opponents/paints now reach the race; original next/previous-car random palette selection is unchanged, with explicit selections retained rather than rerolled each start. Missing catalog cars retain safe original available-car fallback. Native/wasm authored-palette/RNG checks, browser GTI/color-2 upload assertions and the full twelve-car menu/grid pass; sanitized CTest is 31/31. See [AI_GRID.md](AI_GRID.md#opponent-paintdefaults-correction-milestone-25).
+
+
+## Milestone 26 — window-wide Redplug drag-and-drop
+
+Files can be dropped on the original game view, browser tools or loading/error view to add plug-ins locally and reload into the original menus. An active race pauses for explicit reload confirmation. Atomic IndexedDB append/update keeps other installed packages and order intact, including concurrent imports; malformed batches/storage failures do not replace the installed list. Directory preflight rejects malformed/unsafe entries before persistence, while native mounting and codec limits remain authoritative. Original file-picker replacement/removal and base-archive recovery remain available. Native physics/rendering code is unchanged.
+
+CTest 32/32, pure import validation, actual browser file-drop/native catalog/reload checks, race cancel/confirm, append/concurrent update/error/storage-denial checks, and existing full file-picker package regressions pass. See [REDPLUG.md](REDPLUG.md).

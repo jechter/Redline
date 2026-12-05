@@ -26,7 +26,7 @@ See [Time Trial, Challenges, About and local-progress details](docs/MENU_MODES.m
 
 ## Packages and loading diagnostics
 
-The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Use **Browser tools → Redplug plug-ins** to select third-party packages and reload. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images, broader modes and full renderer/audio parity remain unsupported; failures are explicit.
+The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Drop `.redplug` plug-in files anywhere in the browser window to add them and reload; an active race asks for confirmation. Files remain local, and existing plug-ins are retained. The **Browser tools → Redplug plug-ins** picker/removal controls are also available. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF/PNG images, broader modes and full renderer/audio parity remain unsupported; failures are explicit.
 
 The base archive is cached locally after its first successful read. **Base archive cache → Use local base file and reload** can bypass that first HTTP transfer using your original `data.redplug`. Mixed compressed/raw mip chains use whole-chain RGBA for WebGL completeness, preserving the original levels.
 
@@ -97,6 +97,7 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_driver.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_grid.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_gameplay.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_background.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_drop.cjs
 # Generate the controlled ghost fixture before browser_ghosts.cjs:
 mkdir -p build/proof
 build/native/replay_runtime_test data.redplug build/proof/fixture-personal-ghost.redlog

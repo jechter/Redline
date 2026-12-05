@@ -70,7 +70,7 @@
       v = c.map((v, i) => v - a[i]);
     return unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
   }
-  async function database(fn) {
+  async function database(fn, transform) {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open('redline.packages.v1', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('files');
@@ -80,9 +80,9 @@
         try {
           const tx = db.transaction('files', 'readwrite');
           const op = fn(tx.objectStore('files'));
-          let result;
+          let result,failure;
           op.onsuccess = () => {
-            result = op.result;
+            try{result=transform?transform(op.result,tx.objectStore("files")):op.result;}catch(e){failure=e;tx.abort();}
           };
           tx.oncomplete = () => {
             db.close();
@@ -90,7 +90,7 @@
           };
           tx.onabort = tx.onerror = () => {
             db.close();
-            reject(tx.error || new Error('Package storage transaction failed'));
+            reject(failure||tx.error || new Error('Package storage transaction failed'));
           };
         } catch (e) {
           db.close();
@@ -106,16 +106,36 @@
       return [];
     }
   }
-  async function save(files) {
-    need(files.length <= 16, 'At most 16 plug-ins per session');
-    let total = 0;
-    for (const f of files) {
-      total += f.size;
-      need(f.size >= 24 && f.size <= 128 * 1048576 && total <= 256 * 1048576, 'Plug-ins limited to 128 MiB each / 256 MiB total');
-      const h = new Uint8Array(await f.slice(0, 24).arrayBuffer());
-      need(mac.decode(h.slice(0, 8)) === 'R3Dl1n3\0', 'Not a redplug: ' + f.name);
+  function pluginBounds(files){
+    need(Array.isArray(files)&&files.length<=16,'At most 16 plug-ins per session');let total=0;
+    for(const f of files){need(f instanceof Blob&&typeof f.name==='string'&&/\.redplug$/i.test(f.name),'Choose .redplug plug-in files');total+=f.size;need(f.size>=24&&f.size<=128*1048576&&total<=256*1048576,'Plug-ins limited to 128 MiB each / 256 MiB total. Use Browser tools → Base archive cache for the original data.redplug.');}
+  }
+  async function validate(files){
+    files=Array.from(files);pluginBounds(files);const batch=new Set();
+    for(const f of files){
+      const key=f.name.toLowerCase();need(!batch.has(key),'Duplicate plug-in name in selection: '+f.name);batch.add(key);
+      const header=new Uint8Array(await f.slice(0,24).arrayBuffer());need(mac.decode(header.slice(0,8))==='R3Dl1n3\0','Not a redplug: '+f.name);
+      const slots=new DataView(header.buffer).getUint32(8),end=24+slots*268;need(slots>0&&slots<=32768&&end<=f.size,'Invalid/truncated redplug directory: '+f.name);
+      const bytes=new Uint8Array(await f.slice(24,end).arrayBuffer());need(bytes.length===end-24,'Truncated redplug directory: '+f.name);const view=new DataView(bytes.buffer),names=new Set(),ranges=[];
+      for(let i=0;i<slots;i++){
+        const p=i*268,offset=view.getUint32(p),size=view.getUint32(p+4),packed=view.getUint32(p+8),raw=bytes.subarray(p+12,p+268);
+        if(!offset&&!size&&!packed&&raw.every(b=>b===0))continue;
+        const zero=raw.indexOf(0);need(zero>0&&zero<32,'Invalid redplug asset name: '+f.name);const name=mac.decode(raw.subarray(0,zero));
+        need(name!=='.'&&name!=='..'&&!/[\\/]/.test(name),'Unsafe redplug asset name: '+f.name);const folded=name.replace(/[A-Z]/g,c=>c.toLowerCase());need(!names.has(folded),'Duplicate redplug asset name: '+name);names.add(folded);
+        need(size<=128*1048576&&packed>=4&&offset>=end&&offset<=f.size&&packed<=f.size-offset,'Invalid redplug payload range: '+f.name);ranges.push([offset,offset+packed]);
+      }
+      need(ranges.length>0,'Empty redplug: '+f.name);ranges.sort((a,b)=>a[0]-b[0]);for(let i=1;i<ranges.length;i++)need(ranges[i-1][1]<=ranges[i][0],'Overlapping redplug payloads: '+f.name);
     }
-    await database(s => s.put(files, 'plugins'));
+    return files;
+  }
+  async function save(files){files=await validate(files);await database(s=>s.put(files,'plugins'));}
+  async function install(files){
+    files=await validate(files);need(files.length,'Drop one or more .redplug files');
+    return database(s=>s.get('plugins'),(current,store)=>{
+      const next=current===undefined?[]:current;pluginBounds(next);
+      for(const file of files){const i=next.findIndex(old=>old.name.toLowerCase()===file.name.toLowerCase());if(i<0)next.push(file);else next[i]=file;}
+      pluginBounds(next);store.put(next,'plugins');return next.map(f=>f.name);
+    });
   }
   function baseKey(sha) {
     need(/^[a-f0-9]{64}$/.test(sha), 'Invalid base package identity');
@@ -620,6 +640,7 @@
     clearBase,
     stored,
     save,
+    install,validate,
     definition,
     packageSound
   };

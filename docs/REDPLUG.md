@@ -6,6 +6,12 @@
 
 The default browser path now mounts the **original `data.redplug`**, not just the generated `runtime.rlbin`. `platform/redplug.*` reads the original big-endian directory and uses the existing independently written, bounded LZRW3-A decoder. Entries are decoded lazily through the original file/parser API. No SDK code is used.
 
+**Drag-and-drop:** Drop one or more `.redplug` plug-in files anywhere in the game window. They are added to the installed list and Redline reloads into the original main menu. During a race, a confirmation pauses the race before allowing a reload; cancelling leaves it paused. Files stay local to this browser/origin—nothing is uploaded.
+
+Dropping a file with the same filename (case-insensitive) updates that installed slot without changing its precedence; other packages remain installed. Multiple files retain drop order. The entire batch is rejected on validation/storage failure, without partially changing the installed list or navigating away from the game. Header/directory/name/range validation happens before storage; native validation and existing codec/content support still determine playability after reload. Limits remain 16 plug-ins, 128 MiB each / 256 MiB combined. Folders and non-`.redplug` files are rejected. The original large `data.redplug` still uses **Browser tools → Base archive cache → Use local base file and reload**, not the plug-in drop path.
+
+The existing file-picker flow is also available (it replaces the selected plug-in list rather than appending):
+
 1. Open **Browser tools** (button or F2).
 2. In **Redplug plug-ins**, choose one or more `.redplug` files.
 3. Click **Apply selected plug-ins and reload**.
@@ -19,7 +25,7 @@ The file-list order determines precedence. New case-insensitive names are added.
 
 This adds actual runtime package support, **not a claim that every historical third-party plug-in is playable yet**:
 
-- Supported game slice: four-to-six-wheel cars and original magic physics, loop and point-to-point maps, selectable environments, Simulation, at most one opponent; original physics remains 75 Hz. Up to 64 selectable cars / 128 maps / 64 environments, including all 19 stock cars/maps and four stock environment choices. Original locks/hidden content still apply in original menus.
+- Supported game slice: four-to-six-wheel cars and original magic physics, loop and point-to-point maps, selectable environments, all four gameplay modes, up to eleven AI opponents; original physics remains 75 Hz. Up to 64 selectable cars / 128 maps / 64 environments, including all 19 stock cars/maps and four stock environment choices. Original locks/hidden content still apply in original menus.
 - Visual models use original `.mdl` records, parsed into the current provisional WebGL backend. A small JS definition bridge supplies renderer metadata; authoritative gameplay still uses the original C++ parsers/physics.
 - `.txr` cached RGB/RGBA/luminance and DXT1/3/5 mip chains are validated and uploaded at their stored resolutions. S3TC is used when available **and the entire mip chain has one compressed internal format**. Many legacy files mix DXT levels with raw tiny tails: WebGL requires a uniform internal format, so those chains are decoded wholly to RGBA. A checked CPU fallback also covers missing S3TC support. **Every original mip level is preserved**. There is no 512px cap or mip regeneration on this path. `?forceRGBA=1` exercises the fallback.
 - New uncached plug-in images currently require RGB `.raw` or the supported `.raw3d` first RGBA slice; unsupported new PICT/TIFF/PNG/etc. fail explicitly rather than quietly borrowing stock art. **Unchanged base-package** uncached images use checked full-resolution offline fallbacks in manifest v7; original PICT importer parity remains unverified. Animated/3D/reflection rendering retains existing backend limitations.
@@ -70,3 +76,8 @@ The first package build incorrectly mixed compressed and uncompressed GPU intern
 A supplied Safari report showed **347.434 s** to loader-ready, including **337.551 s reading the 214,022,786-byte HTTP body**, after only 69 ms waiting for headers. The observed delivery rate was about **0.63 MB/s (~5 Mbit/s)**. Package mount was 228 ms; archive decompression was 120 ms cumulatively. Resource Timing showed an HTTPS/Tailscale-facing endpoint, not direct loopback. This isolates the long wait to HTTP body delivery (server/filesystem/proxy/tunnel/browser path), **not package decompression**; the report alone does not identify which layer limits throughput. A physically local workspace does not establish that the browser uses a direct loopback connection.
 
 The full-archive fetch introduced a large first-load regression on that path. Caching avoids repeating it; a verified local File bypasses it. First-time network loading still transfers the full archive—range/streaming reads remain future work. The status now reports archive body-read progress explicitly, and the timing report identifies HTTP versus IndexedDB archive origin. No first-load throughput fix is claimed.
+
+
+### Drag-and-drop verification (milestone 26)
+
+Pure validation tests cover magic/directory truncation, unsafe/duplicate asset names, overlaps/ranges, filename extensions and size/count bounds. Real-browser tests drop a package onto the canvas and verify its native car/track catalog after reload, append/update precedence and concurrent IndexedDB installs, invalid/denied-storage preservation, race cancellation/confirmation, no HTTP uploads and original-menu return. Existing file-picker package tests still cover protected definitions, original textures/audio/physics, scoped profiles, bad-codec recovery and removal. Native CTest is 32/32; no C++ physics changes were needed.

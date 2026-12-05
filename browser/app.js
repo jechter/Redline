@@ -16,6 +16,12 @@ let lastGhostGeneration=-1,ghostStatus='';
 function ghostKey(){return profileStorageKey+':'+scene.source_sha256+':'+RedlineProfile.RULESET+':'+localProfile.key(currentSettings());}
 function captureGhost(){if(!runtime||runtime._rl_session_kind()!==1)return;const generation=runtime._rl_ghost_generation();if(generation===lastGhostGeneration)return;lastGhostGeneration=generation;const n=runtime._rl_ghost_size(),p=runtime._rl_ghost_bytes();if(!n||!p)return;const bytes=runtime.HEAPU8.slice(p,p+n),key=ghostKey();RedlinePackages.saveGhost(key,bytes).catch(()=>{ghostStatus='Ghost is session-only · storage unavailable';updateProfilePanel();});}
 let menuGrid=null,menuSession=false,menuPaint=[0,0],menuRequestBusy=false,menuLastRequest=0,menuAudioAttempted=false,menuPrefsWritable=true;
+const dropDialog=$('packageDropConfirm');let importModal=false;
+dropDialog.addEventListener('keydown',e=>e.stopPropagation());dropDialog.addEventListener('keyup',e=>e.stopPropagation());
+const fileDrop=RedlineDrop.attach({install:files=>RedlinePackages.install(files),isRacing:()=>view==='drive',onPause:()=>pauseDrive(true),onStatus:message=>$('pluginStatus').textContent=message,
+ confirmRace:files=>new Promise((resolve,reject)=>{importModal=true;$('packageDropFiles').textContent=files.map(f=>f.name).join(', ');let accepted=false;dropDialog.onclose=()=>{importModal=false;resolve(accepted);canvas.focus();};$('acceptPackageDrop').onclick=()=>{accepted=true;dropDialog.close();};$('cancelPackageDrop').onclick=()=>dropDialog.close();try{dropDialog.showModal();}catch(error){importModal=false;reject(error);}}),
+ reload:()=>{const next=new URL(location.href);next.searchParams.set('packages','1');next.searchParams.delete('race');next.searchParams.delete('demo');next.searchParams.delete('diagnostics');location.href=next.href;}
+});
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -164,6 +170,7 @@ function sendDriveInput(){
 }
 function clearDriveInput(){driveKeys.clear();touchMask=0;padMask=0;padNav={};if(runtime)runtime._rl_control_clear();document.querySelectorAll('[data-drive-key],[data-control-action]').forEach(button=>button.setAttribute('aria-pressed','false'));}
 function pollGamepad(){
+  if(importModal)return;
   if(!runtime||!scene)return;const devices=navigator.getGamepads?.()||[],device=Array.from(devices).find(p=>p?.connected&&p.mapping==='standard'),p=RedlineInput.pad(device,inputBindings);
   const raw=device?device.buttons.map(b=>b.pressed||b.value>.5):[];
   if(bindingCapture){const pressed=(!document.hidden&&document.hasFocus())?raw.findIndex((down,i)=>down&&!lastPadButtons[i]):-1;if(pressed>=0)finishBinding('Gamepad:'+pressed);lastPadButtons=raw;padLast=p;return;}lastPadButtons=raw;
@@ -267,6 +274,7 @@ function originalUIKey(code,down){
   else{const paused=Boolean(driveState()?.[11]);if(paused){sound?.stop();runtime._rl_sound_events_clear();}$('pauseDrive').textContent=paused?'Resume · P':'Pause · P';}
 }
 window.addEventListener('keydown',event=>{
+  if(importModal)return;
   if(bindingCapture){event.preventDefault();if(!event.repeat&&event.code!=='F2')finishBinding(event.code);return;}
   if(event.code==='F2'&&!event.repeat){event.preventDefault();document.body.classList.toggle('showBrowserTools');return;}
   if(view==='menu'){event.preventDefault();if(!menuAudioAttempted){menuAudioAttempted=true;sound?.enable();}const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,event.key.length===1&&event.key.charCodeAt(0)<128?event.key.charCodeAt(0):0,1);return;}
@@ -278,7 +286,7 @@ window.addEventListener('keydown',event=>{
   if(!event.repeat&&event.code==='KeyR'&&!actionMask){event.preventDefault();startDrive();}
   if(!event.repeat&&(actionMask&(1<<12))){event.preventDefault();const state=driveState();pauseDrive(!state?.[11]);}
 });
-window.addEventListener('keyup',event=>{if(view==='menu'){const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,0,0);return;}if(uiKeysHeld.delete(event.code)&&runtime&&view==='drive')originalUIKey(event.code,false);if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
+window.addEventListener('keyup',event=>{if(importModal)return;if(view==='menu'){const keys={...uiKeyCodes,ArrowLeft:3,ArrowRight:4,Space:5,Backspace:10};runtime._rl_menu_input(keys[event.code]||0,0,0);return;}if(uiKeysHeld.delete(event.code)&&runtime&&view==='drive')originalUIKey(event.code,false);if(driveKeys.delete(event.code)&&runtime)sendDriveInput();});
 window.addEventListener('blur',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(1);if(runtime)for(const code of uiKeysHeld)runtime._rl_ui_key(uiKeyCodes[code],0);uiKeysHeld.clear();if(view==='drive')pauseDrive(true);});
 window.addEventListener('focus',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(0);});
 document.addEventListener('visibilitychange',()=>{if(runtime&&view==='menu')runtime._rl_menu_blur(document.hidden?1:0);if(document.hidden&&view==='drive')pauseDrive(true);});
@@ -310,7 +318,7 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 (async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=colors25',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=drops26',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};

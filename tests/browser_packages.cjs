@@ -114,7 +114,7 @@ const fs = require('node:fs');
       await page.keyboard.press('ArrowDown');
       await page.waitForTimeout(80);
     }
-    await page.evaluate(()=>{const r=redlinePreview.runtime,ack=r._rl_menu_ack,start=r._rl_race_start_direction;window.raceStarts=0;r._rl_race_start_direction=(...args)=>{window.raceStarts++;return start(...args);};r._rl_menu_ack=(id,ok)=>{const p=r._rl_menu_request()/4;if(r.HEAP32[p]===1)setTimeout(()=>ack(id,ok),150);else ack(id,ok);};});
+    await page.evaluate(()=>{const r=redlinePreview.runtime,ack=r._rl_menu_ack,start=r._rl_race_start_grid;window.raceStarts=0;r._rl_race_start_grid=(...args)=>{window.raceStarts++;return start(...args);};r._rl_menu_ack=(id,ok)=>{const p=r._rl_menu_request()/4;if(r.HEAP32[p]===1)setTimeout(()=>ack(id,ok),150);else ack(id,ok);};});
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => redlinePreview.runtime._rl_menu_status() === 2 && window.redlineDrive?.[6] > 10, null, {
       timeout: 30000
