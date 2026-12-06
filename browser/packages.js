@@ -128,14 +128,31 @@
     }
     return files;
   }
-  async function save(files){files=await validate(files);await database(s=>s.put(files,'plugins'));}
-  async function install(files){
-    files=await validate(files);need(files.length,'Drop one or more .redplug files');
+  async function commitPlugins(files,replace){
+    files=await validate(files);if(!replace)need(files.length,'Drop one or more .redplug files');
     return database(s=>s.get('plugins'),(current,store)=>{
-      const next=current===undefined?[]:current;pluginBounds(next);
-      for(const file of files){const i=next.findIndex(old=>old.name.toLowerCase()===file.name.toLowerCase());if(i<0)next.push(file);else next[i]=file;}
-      pluginBounds(next);store.put(next,'plugins');return next.map(f=>f.name);
+      const previous=current===undefined?[]:current;pluginBounds(previous);
+      const next=replace?files:previous.slice();
+      if(!replace)for(const file of files){const i=next.findIndex(old=>old.name.toLowerCase()===file.name.toLowerCase());if(i<0)next.push(file);else next[i]=file;}
+      pluginBounds(next);const token=crypto.randomUUID();store.put(next,'plugins');store.put(token,'plugins-revision28');return {previous,next,token};
     });
+  }
+  async function save(files){await commitPlugins(files,true);}
+  async function install(files){return (await commitPlugins(files,false)).next.map(f=>f.name);}
+  // Persist atomically, then activate at the host's safe native scheduler boundary.
+  // On activation failure restore storage only if no newer writer has committed.
+  async function activate(files,replace,apply){
+    const receipt=await commitPlugins(files,replace);
+    try{await apply(receipt.next);}catch(error){
+      try{
+        const restored=await database(s=>s.get('plugins-revision28'),(token,store)=>{
+          if(token!==receipt.token)return false;
+          store.put(receipt.previous,'plugins');store.put(crypto.randomUUID(),'plugins-revision28');return true;
+        });
+        if(!restored)throw new Error('A newer plug-in install was preserved; retry the import to synchronize this game.');
+      }catch(recovery){throw new Error(error.message+' (storage recovery: '+recovery.message+')');}
+      throw error;
+    }
   }
   function baseKey(sha) {
     need(/^[a-f0-9]{64}$/.test(sha), 'Invalid base package identity');
@@ -642,7 +659,7 @@
     clearBase,
     stored,
     save,
-    install,validate,
+    install,validate,activate,
     definition,
     packageSound
   };

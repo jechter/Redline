@@ -32,6 +32,7 @@ const fs = require('node:fs');
     await ready();
     const originalHash = await page.evaluate(() => redlinePreview.scene.source_sha256);
     assert.equal(await page.evaluate(() => redlinePreview.runtime._rl_asset_count()), 1623);
+    assert.equal(await page.evaluate(() => redlinePreview.runtime._rl_background_active()),0);assert.equal(await page.evaluate(() => redlinePreview.runtime._rl_background_length()),0);
     assert.equal(await page.evaluate(() => redlinePreview.scene.cars.length), 19);
     assert.ok(urls.some(s => s.endsWith('/assets/data.redplug')));
     assert.ok(!urls.some(s => /\/mesh-\d+\.bin/.test(s)));
@@ -71,7 +72,7 @@ const fs = require('node:fs');
     await downloaded.saveAs('build/proof/loading-profile.json');
     assert.equal(JSON.parse(fs.readFileSync('build/proof/loading-profile.json')).version, 1);
     await page.setInputFiles('#pluginFiles', 'build/proof/fixture.redplug');
-    await Promise.all([page.waitForNavigation(), page.click('#applyPlugins')]);
+    {const generation=await page.evaluate(()=>redlinePreview.generation);await page.click('#applyPlugins');await page.waitForFunction(g=>redlinePreview.generation>g,generation,{timeout:120000});}
     await ready();
     const content = await page.evaluate(() => ({
       cars: redlinePreview.scene.cars.map(c => c.name),
@@ -140,8 +141,10 @@ const fs = require('node:fs');
     await page.locator('#canvas').screenshot({
       path: 'build/proof/plugin-race.png'
     });
+    await page.evaluate(()=>document.querySelector('#originalMenu').click());
+    await page.waitForFunction(()=>redlinePreview.runtime._rl_background_active()===1,null,{timeout:15000});
     await page.click('#browserTools');
-    await Promise.all([page.waitForNavigation(), page.click('#clearPlugins')]);
+    {const generation=await page.evaluate(()=>redlinePreview.generation);await page.click('#clearPlugins');if(await page.evaluate(()=>redlinePreview.runtime._rl_menu_status()===2)){await page.waitForFunction(()=>document.querySelector('#packageDropConfirm').open);await page.click('#acceptPackageDrop');}await page.waitForFunction(g=>redlinePreview.generation>g,generation,{timeout:120000});}
     await ready();
     assert.equal(await page.evaluate(() => redlinePreview.scene.cars.length), 19);
     assert.equal(await page.evaluate(() => redlinePreview.scene.source_sha256), originalHash);
@@ -164,14 +167,14 @@ const fs = require('node:fs');
       mimeType: 'application/octet-stream',
       buffer: bad
     });
-    await Promise.all([page.waitForNavigation(), page.click('#applyPlugins')]);
+    {const generation=await page.evaluate(()=>redlinePreview.generation);await page.click('#applyPlugins');await page.waitForFunction(g=>redlinePreview.generation>g,generation,{timeout:120000});}
     await ready();await page.keyboard.press('Enter');await title('Select Map');for(let i=0;i<4;i++){await page.keyboard.press('ArrowDown');await page.waitForTimeout(80);}await page.keyboard.press('Enter');await title('Select Gameplay Mode');await page.keyboard.press('Enter');await title('Select Car');await page.keyboard.press('KeyP');
     await page.waitForFunction(() => document.querySelector('#error').textContent, null, {
       timeout: 60000
     });
     assert.match(await page.locator('#error').textContent(), /cached texture/);
     assert.equal(await page.locator('#clearPlugins').isVisible(), true);
-    await Promise.all([page.waitForNavigation(), page.click('#clearPlugins')]);
+    {const generation=await page.evaluate(()=>redlinePreview.generation);await page.click('#clearPlugins');if(await page.evaluate(()=>redlinePreview.runtime._rl_menu_status()===2)){await page.waitForFunction(()=>document.querySelector('#packageDropConfirm').open);await page.click('#acceptPackageDrop');}await page.waitForFunction(g=>redlinePreview.generation>g,generation,{timeout:120000});}
     await ready();
     assert.deepEqual(errors, []);
     console.log('PASS: direct original redplug, stored mip upload and RGBA fallback, profiled startup/report download, persistent third-party car/model/texture/track/audio, unchanged protected Mini, actual human physics, profile namespace and plugin removal.');

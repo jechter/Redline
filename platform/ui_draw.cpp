@@ -52,6 +52,7 @@ void triangle(const Vertex& a,const Vertex& b,const Vertex& c){
 const Frame& DrawFrame(){return menuFrame?published:frame;}
 void MenuFrame(bool enabled){menuFrame=enabled;}
 void Publish(){published=frame;publishedMessages=messages;}
+void ClearAssetBindings(){textureSizes.clear();published={};publishedMessages.clear();ClearDrawing();}
 void ClearDrawing(){frame.vertices.clear();frame.batches.clear();messages.clear();frame.car=-1;}
 void Resize(int width,int height){aspect=float(std::max(width,1))/std::max(height,1);}
 void Clock(double(*provider)()){clockProvider=provider;}

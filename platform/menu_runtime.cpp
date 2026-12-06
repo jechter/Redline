@@ -33,6 +33,7 @@ namespace redline::menus {
 namespace {
 tGameInfo raceInfo{};int raceResult=-1,raceLocalRecord=0;
 tSysConfig config{};std::vector<tKeyConfig> keys;
+struct Stopped {};bool stopping=false;
 bool running=false,inRace=false,acknowledged=false,success=false;
 void(*yieldHook)()=nullptr;Request request;int sequence=0;
 std::deque<std::pair<int,char>> input;
@@ -43,10 +44,12 @@ std::vector<std::string> cars={"500gt.car","mini.car","diablo.car"};
 std::vector<std::string> maps={"city2.mapinfo","highspeed.mapinfo"};
 std::vector<std::string> environments={"daylight.env"};
 int indexOf(int ref,const std::vector<std::string>& names){for(size_t i=0;i<names.size();i++)if(ref==FileGetReference(const_cast<char*>(names[i].c_str())))return int(i);return -1;}
-void yield(){if(!yieldHook)throw std::runtime_error("Original menu scheduler not installed");yieldHook();}
+void yield(){if(!yieldHook)throw std::runtime_error("Original menu scheduler not installed");yieldHook();if(stopping)throw Stopped{};}
 void unavailable(){throw std::runtime_error("Unsupported menu service reached");}
 void waitRequest(){acknowledged=false;success=false;request.id=++sequence;while(!acknowledged)yield();request.kind=0;if(!success)throw std::runtime_error("Menu asset/race request failed");}
 }
+void Stop(){stopping=true;}
+void Reset(){if(running)throw std::runtime_error("Menu reset before scheduler stopped");stopping=false;request={};sequence=0;loadedCars.clear();input.clear();ui::ClearHeld();title.clear();selection=0;config={};keys.clear();}
 void SetYield(void(*callback)()){yieldHook=callback;}
 void SetClock(double(*callback)()){ui::Clock(callback);}
 bool Active(){return running&&!inRace;}bool InRace(){return inRace;}bool Running(){return running;}
@@ -118,7 +121,13 @@ void Init(){
     }
     InitGInfo(&gInterfaceGInfo);gGameInfo=&gInterfaceGInfo;ui::ClearHeld();input.clear();TextLoadFont(FileGetReference("test.font"));
 }
-void Run(){gConfig=&config;gGameInfo=&gInterfaceGInfo;if(running)throw std::runtime_error("Original menu is already running");running=true;inRace=false;ui::MenuFrame(true);ui::BeginFrame(800,600,0);try{InterfaceMainLoop();}catch(...){for(void* p:menuAllocations)MemoryFreeBlock(p);menuAllocations.clear();gConfig=&config;gGameInfo=&gInterfaceGInfo;running=false;inRace=false;ui::MenuFrame(false);throw;}running=false;ui::MenuFrame(false);}
+void Run(){
+    gConfig=&config;gGameInfo=&gInterfaceGInfo;if(running)throw std::runtime_error("Original menu is already running");running=true;inRace=false;
+    auto cleanup=[](){for(void* p:menuAllocations)MemoryFreeBlock(p);menuAllocations.clear();gConfig=&config;gGameInfo=&gInterfaceGInfo;running=false;inRace=false;request={};ui::MenuFrame(false);ui::ClearDrawing();};
+    ui::MenuFrame(true);ui::BeginFrame(800,600,0);
+    try{if(!stopping)InterfaceMainLoop();}catch(const Stopped&){cleanup();return;}catch(...){cleanup();throw;}
+    cleanup();
+}
 void PreviewCar(int reference,float time,int color){
     int car=indexOf(reference,cars);if(car<0)unavailable();
     if(!loadedCars.count({car,color})){request.kind=2;request.car=car;request.color=color;waitRequest();loadedCars.insert({car,color});auto* c=static_cast<tCarDefinition*>(FileGetParsedDataPtr(reference,kParserTypeCarDesc,sizeof(tCarDefinition)));c->colorLoaded[color]=true;}

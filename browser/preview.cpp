@@ -391,6 +391,24 @@ static void render(bool background) {
 extern "C" {
 int rl_mesh(const float* vertices,int count);
 int rl_draw(int mesh,int first,int count,int tex,int light,int flags,int scene,const float* transform);
+// Two-phase in-page remount. The suspended original menu stack must unwind
+// before any file table, parsed arena or GPU resource can be released.
+EMSCRIPTEN_KEEPALIVE void rl_packages_stop(){menusClosed=true;stopBackground();redline::menus::Stop();drivePaused=true;driveClock.suspend();}
+EMSCRIPTEN_KEEPALIVE int rl_packages_reset(){
+    try{
+        if(menusScheduled||redline::menus::Running())throw std::runtime_error("Wait for menus to stop before remounting packages");
+        stopBackground();PortableStopVehicle();PortableResetReplays();PortableUnmountAssets();redline::menus::Reset();
+        // Retain shaders, context, frame counter and the first (debug pin) mesh.
+        for(size_t i=1;i<meshes.size();i++){glDeleteBuffers(1,&meshes[i].vbo);glDeleteVertexArrays(1,&meshes[i].vao);}meshes.resize(std::min<size_t>(1,meshes.size()));
+        draws.erase(std::remove_if(draws.begin(),draws.end(),[](const Draw& d){return d.scene!=-2;}),draws.end());probeDraw=draws.empty()?SIZE_MAX:0;
+        for(auto t:textures)glDeleteTextures(1,&t);textures.clear();
+        originalUI.bindings.clear();skyRenderer.bindings.clear();particleTextures.clear();environmentLights.clear();redline::ui::ClearAssetBindings();
+        driverArmMeshes.fill(-1);driverArmTexture=-1;driverStats[0]=driverStats[1]=0;
+        menusInitialized=menusScheduled=false;menusClosed=true;menuError.clear();runtimeError.clear();runtimeDefinitions=0;
+        driveRunning=drivePaused=driveFault=originalCamera=false;driveClock.reset();lastDriveTime=0;activeScene=0;selectedTrack=selectedEnvironment=0;
+        return 1;
+    }catch(const std::exception& e){runtimeError=e.what();return 0;}
+}
 EMSCRIPTEN_KEEPALIVE int rl_mount_runtime(const uint8_t* bytes,size_t size) {
     try {
         PortableMountAssets(bytes,size);

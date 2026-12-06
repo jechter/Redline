@@ -5,6 +5,8 @@
 #include <vector>
 namespace redline::menus {
 struct Request {int kind=0,id=0,car=0,color=0,opponent=-1,opponentColor=0,track=0,laps=3,reverse=0,environment=0,mode=0;};
+// Stop cooperatively at the next scheduler boundary; no asset pointers are freed until Run returns.
+void Stop();void Reset();
 void Init();void Run();bool Active();bool InRace();bool Running();
 const int* Grid();
 const Request& Pending();void Acknowledge(int id,bool success);void RaceEnded();

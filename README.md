@@ -26,7 +26,7 @@ See [Time Trial, Challenges, About and local-progress details](docs/MENU_MODES.m
 
 ## Packages and loading diagnostics
 
-The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Drop `.redplug` plug-in files anywhere in the browser window to add them and reload; an active race asks for confirmation. Files remain local, and existing plug-ins are retained. The **Browser tools → Redplug plug-ins** picker/removal controls are also available. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF and unsupported PNG variants, broader modes and full renderer/audio parity remain unsupported; failures are explicit.
+The default build now reads the **original `data.redplug` at runtime**, including its stored texture mip chains, rather than relying solely on converted assets. Drop `.redplug` plug-in files anywhere in the browser window to load them without reloading the page; an active race asks permission to end and return to the original menu. Files remain local, and existing plug-ins are retained. The **Browser tools → Redplug plug-ins** picker/removal controls are also available. Supported new cars/tracks/environments join the original menus; this is not yet universal historical plug-in compatibility. Uncached plug-in PICT/TIFF and unsupported PNG variants, broader modes and full renderer/audio parity remain unsupported; failures are explicit.
 
 Common 8-bit, non-interlaced plug-in PNG textures now load directly, including the tested Peugeot 206 WRC package. [PNG support, exact-pixel checks and missing dirt-wheel artwork](docs/PNG_TEXTURES.md).
 
@@ -110,6 +110,7 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_weather.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_content.cjs
 python3 tests/make_plugin_fixture.py
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_packages.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_live_plugins.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_texture_mips.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_archive_cache.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menus.cjs

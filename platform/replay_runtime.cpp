@@ -139,3 +139,4 @@ bool PortableBackgroundAvailable(){return bool(lastBackground);}
 bool PortablePrepareBackground(){if(!lastBackground)return false;pending=lastBackground;return true;}
 int PortableBackgroundFrames(){return lastBackground?lastBackground->end:0;}
 void PortableClearBackground(){lastBackground.reset();}
+void PortableResetReplays(){PortableReplayStop();PortableClearGhost();pending.reset();lastBackground.reset();}

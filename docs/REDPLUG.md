@@ -6,18 +6,18 @@
 
 The default browser path now mounts the **original `data.redplug`**, not just the generated `runtime.rlbin`. `platform/redplug.*` reads the original big-endian directory and uses the existing independently written, bounded LZRW3-A decoder. Entries are decoded lazily through the original file/parser API. No SDK code is used.
 
-**Drag-and-drop:** Drop one or more `.redplug` plug-in files anywhere in the game window. They are added to the installed list and Redline reloads into the original main menu. During a race, a confirmation pauses the race before allowing a reload; cancelling leaves it paused. Files stay local to this browser/origin—nothing is uploaded.
+**Drag-and-drop:** Drop one or more `.redplug` plug-in files anywhere in the game window. They are added to the installed list and loaded **without reloading the page**. Redline returns to the original main menu. During a race, confirmation is required to end the race; cancelling leaves it paused. Files stay local to this browser/origin—nothing is uploaded.
 
-Dropping a file with the same filename (case-insensitive) updates that installed slot without changing its precedence; other packages remain installed. Multiple files retain drop order. The entire batch is rejected on validation/storage failure, without partially changing the installed list or navigating away from the game. Header/directory/name/range validation happens before storage; native validation and existing codec/content support still determine playability after reload. Limits remain 16 plug-ins, 128 MiB each / 256 MiB combined. Folders and non-`.redplug` files are rejected. The original large `data.redplug` still uses **Browser tools → Base archive cache → Use local base file and reload**, not the plug-in drop path.
+Dropping a file with the same filename (case-insensitive) updates that installed slot without changing its precedence; other packages remain installed. Multiple files retain drop order. The entire batch is rejected on validation/storage failure, without partially changing the installed list or navigating away from the game. Header/directory/name/range validation happens before storage; native validation and existing codec/content support still determine playability during activation and later demand loads. Limits remain 16 plug-ins, 128 MiB each / 256 MiB combined. Folders and non-`.redplug` files are rejected. The original large `data.redplug` still uses **Browser tools → Base archive cache → Use local base file and reload**, not the plug-in drop path.
 
 The existing file-picker flow is also available (it replaces the selected plug-in list rather than appending):
 
 1. Open **Browser tools** (button or F2).
 2. In **Redplug plug-ins**, choose one or more `.redplug` files.
-3. Click **Apply selected plug-ins and reload**.
+3. Click **Apply selected plug-ins**.
 4. Supported new cars/tracks/environments appear in the **original selection menus**. Original challenge locks still apply.
 
-Files are stored as browser-local IndexedDB Blobs/Files. They are **not uploaded** to the HTTP server. The game must reload to build a fresh namespace; mounting beneath live parsed references/menus is rejected. **Remove plug-ins and reload** recovers even when a plug-in fails during startup. Storage denial/quota errors are reported by the import controls.
+Files are stored as browser-local IndexedDB Blobs/Files. They are **not uploaded** to the HTTP server. A safe in-page remount builds the fresh asset namespace; the WebAssembly instance, WebGL context/canvas and audio context are retained. The original menu scheduler unwinds before parsed arenas/worlds and content GPU caches are released. **Remove plug-ins** also works after content-related startup failures. Storage denial/quota errors are reported by the import controls.
 
 The file-list order determines precedence. New case-insensitive names are added. Existing names are replaced only when the package's `replaceFlag` is set; existing `.car`/`.mapinfo` definitions are protected, matching the intended policy in `macfileio.cpp`. We do not reproduce its apparent existing-reference/extension-index bugs. Use unique names for added cars/maps. Original `.txr`, `.ima`, original-name lookup and indexed paint variants remain in use. Names remain Mac Roman at the native boundary.
 
@@ -80,4 +80,15 @@ The full-archive fetch introduced a large first-load regression on that path. Ca
 
 ### Drag-and-drop verification (milestone 26)
 
-Pure validation tests cover magic/directory truncation, unsafe/duplicate asset names, overlaps/ranges, filename extensions and size/count bounds. Real-browser tests drop a package onto the canvas and verify its native car/track catalog after reload, append/update precedence and concurrent IndexedDB installs, invalid/denied-storage preservation, race cancellation/confirmation, no HTTP uploads and original-menu return. Existing file-picker package tests still cover protected definitions, original textures/audio/physics, scoped profiles, bad-codec recovery and removal. Native CTest is 32/32; no C++ physics changes were needed.
+Pure validation tests cover magic/directory truncation, unsafe/duplicate asset names, overlaps/ranges, filename extensions and size/count bounds. Real-browser tests drop a package onto the canvas and verify its native car/track catalog without navigation, append/update precedence and concurrent IndexedDB installs, invalid/denied-storage preservation, race cancellation/confirmation, no HTTP uploads and original-menu return. Existing file-picker package tests still cover protected definitions, original textures/audio/physics, scoped profiles, bad-codec recovery and removal. Native CTest is 32/32; no C++ physics changes were needed.
+
+
+### In-page activation (milestone 28)
+
+Drop appends/updates; the picker replaces the whole list; **Remove plug-ins** restores the base game. All three paths return to the original main menu without browser navigation or Wasm reinstantiation. Race cancellation leaves that race paused and its namespace unchanged. Confirming ends it; this is **not** a mid-race physics/asset replacement. Menu background recordings and current session ghosts are discarded because their numeric asset references belong to the old namespace. Saved progress, PBs, ghosts, preferences and controls retain their existing content-hash namespaces; returning to stock restores stock saves.
+
+Imports serialize with menu/renderer handoffs, including control-binding capture. Shaders and platform event listeners/timers are reused, while parsed definitions, road/world state, geometry/textures, UI bindings and decoded audio caches are rebuilt. A cached base archive avoids another HTTP transfer. An activation/catalog failure remounts the last working content set and rolls back persisted files; rollback never overwrites a newer cooperating IndexedDB writer. Unsupported content discovered **later**, during lazy car/track/texture loading, still fails explicitly and can be removed through Browser tools. Arbitrary plug-ins are not fully preflighted or guaranteed playable.
+
+The loading report retains initial startup timing and adds cumulative **in-page package activation** timings; native decompression counters describe the current mounted namespace.
+
+Verification: `tests/browser_drop.cjs`, `tests/browser_packages.cjs`, and `tests/browser_live_plugins.cjs` cover unchanged document/runtime/canvas/audio identity, actual plug-in human driving, same-name updated definitions, hash/save scopes, repeated install/removal, active-race confirmation/cancellation, active background replay teardown, activation/storage recovery and concurrent-writer preservation. No uploads or repeat Wasm/base-archive HTTP reads are made in the cached browser regression. `menu_runtime_test data.redplug` also checks cooperative cancellation from map selection, a pending car preview and a suspended race under sanitizers.

@@ -11,6 +11,7 @@ const Frame& DrawFrame();
 void BeginFrame(int width,int height,double seconds);
 void Resize(int width,int height);void Publish();void MenuFrame(bool enabled);
 void Clock(double(*provider)());void Held(int key,bool down);bool Held(int key);
+void ClearAssetBindings();
 void ClearHeld();void Preview(int car,int color,float time);void ClearDrawing();
 void Clear(unsigned);void Color3(float,float,float);void Color3v(const float*);
 void BindTextureSize(int reference,int width,int height);

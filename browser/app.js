@@ -5,8 +5,8 @@ const loadProfile=new RedlineLoadProfile();window.redlineLoading=loadProfile;let
 $('useLocalBase').onclick=async()=>{try{if(!basePackageSHA)throw new Error('Wait for the asset manifest to load first');$('baseCacheStatus').textContent='Reading and verifying local base package…';await RedlinePackages.importBase($('basePackageFile').files[0],basePackageSHA,loadProfile);const next=new URL(location.href);next.searchParams.set('packages','1');location.href=next.href;}catch(e){$('baseCacheStatus').textContent=e.message;}};
 $('clearBaseCache').onclick=async()=>{try{await RedlinePackages.clearBase(basePackageSHA);$('baseCacheStatus').textContent='Base cache cleared. Next reload will fetch the archive again.';}catch(e){$('baseCacheStatus').textContent=e.message;}};
 $('downloadLoadProfile').onclick=()=>loadProfile.download();
-$('clearPlugins').onclick=async()=>{try{await RedlinePackages.save([]);location.reload();}catch(e){$('pluginStatus').textContent=e.message;}};
-$('applyPlugins').onclick=async()=>{try{const files=Array.from($('pluginFiles').files);if(!files.length)throw new Error('Select one or more .redplug files first');await RedlinePackages.save(files);location.href=location.pathname+'?packages=1';}catch(e){$('pluginStatus').textContent=e.message;}};
+$('clearPlugins').onclick=()=>changePlugins([],true).catch(e=>$('pluginStatus').textContent=e.message);
+$('applyPlugins').onclick=async()=>{try{const files=Array.from($('pluginFiles').files);if(!files.length)throw new Error('Select one or more .redplug files first');await changePlugins(files,true);}catch(e){$('pluginStatus').textContent=e.message;}};
 let runtime, scene, view = 'studio', car = 0, track = 0, auto = false, driveFaultReported = false;
 let switchingTrack=false, ensureTrack=null, localProfile=null, lapCapture=null, sound=null, ensurePaint=null, ensureEnvironment=null;
 let environment=0,startingDrive=false,menuReplay=false;
@@ -18,10 +18,46 @@ function captureGhost(){if(!runtime||runtime._rl_session_kind()!==1)return;const
 let menuGrid=null,menuSession=false,menuPaint=[0,0],menuRequestBusy=false,menuLastRequest=0,menuAudioAttempted=false,menuPrefsWritable=true;
 const dropDialog=$('packageDropConfirm');let importModal=false;
 dropDialog.addEventListener('keydown',e=>e.stopPropagation());dropDialog.addEventListener('keyup',e=>e.stopPropagation());
-const fileDrop=RedlineDrop.attach({install:files=>RedlinePackages.install(files),isRacing:()=>view==='drive',onPause:()=>pauseDrive(true),onStatus:message=>$('pluginStatus').textContent=message,
- confirmRace:files=>new Promise((resolve,reject)=>{importModal=true;$('packageDropFiles').textContent=files.map(f=>f.name).join(', ');let accepted=false;dropDialog.onclose=()=>{importModal=false;resolve(accepted);canvas.focus();};$('acceptPackageDrop').onclick=()=>{accepted=true;dropDialog.close();};$('cancelPackageDrop').onclick=()=>dropDialog.close();try{dropDialog.showModal();}catch(error){importModal=false;reject(error);}}),
- reload:()=>{const next=new URL(location.href);next.searchParams.set('packages','1');next.searchParams.delete('race');next.searchParams.delete('demo');next.searchParams.delete('diagnostics');location.href=next.href;}
-});
+function confirmPluginRace(files){return new Promise((resolve,reject)=>{importModal=true;$('packageDropFiles').textContent=files.map(f=>f.name).join(', ')||'Remove all plug-ins';let accepted=false;dropDialog.onclose=()=>{importModal=false;resolve(accepted);canvas.focus();};$('acceptPackageDrop').onclick=()=>{accepted=true;dropDialog.close();};$('cancelPackageDrop').onclick=()=>dropDialog.close();try{dropDialog.showModal();}catch(error){importModal=false;reject(error);}});}
+let packageChanging=false,sessionReady=false,sessionLoading=true,monitorsStarted=false,activePlugins=[],sessionGeneration=0;
+const fileDrop=RedlineDrop.attach({install:files=>changePlugins(files,false),onStatus:message=>$('pluginStatus').textContent=message});
+async function changePlugins(files,replace){
+ if(packageChanging||fileDrop.busy&&replace)throw new Error('Another plug-in import is in progress.');
+ if(!sessionReady&&(sessionLoading||!replace||!runtime||!basePackageSHA))throw new Error('Wait for the game to finish loading first.');
+ packageChanging=true;
+ try{
+  await RedlinePackages.validate(files);
+  // Settle in-flight handoffs before testing whether this import ends a race.
+  importModal=true;document.body.inert=true;trackControls(true);
+  if(bindingCapture)finishBinding('Escape');
+  while(menuRequestBusy||startingDrive||switchingTrack)await new Promise(r=>setTimeout(r,20));
+  if(view==='drive'){document.body.inert=false;pauseDrive(true);if(!await confirmPluginRace(files))return false;importModal=true;document.body.inert=true;}
+  await menuTick(true); // Flush the old namespace's progress/options before switching.
+  const previous=activePlugins;
+  await RedlinePackages.activate(files,replace,async next=>{
+   try{await loadProfile.async('in-page package activation',()=>remountSession(next));}catch(error){
+    try{await remountSession(previous);}catch(recovery){fail(new Error('Plug-in activation and recovery failed: '+recovery.message));}
+    throw error;
+   }
+  });
+  $('pluginFiles').value='';return true;
+ }finally{packageChanging=false;importModal=false;document.body.inert=false;trackControls(menuSession);canvas.focus();}
+}
+async function remountSession(plugins){
+ sessionReady=false;menuSession=false;sound?.stop();clearDriveInput();runtime._rl_packages_stop();
+ while(runtime._rl_menu_status()===1||runtime._rl_menu_status()===2)await new Promise(r=>setTimeout(r,20));
+ if(!runtime._rl_packages_reset())throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));
+ document.body.classList.remove('showBrowserTools');
+ view='studio';auto=false;localProfile=null;lapCapture=null;packageBridge=null;
+ profileStorageKey=RedlineProfile.KEY;menuPrefsKey='redline.browser.menu-options.v1';
+ progressWritable=menuPrefsWritable=bindingsWritable=true;lastProgress=lastMenuPrefs='';menuLastRequest=0;lastGhostGeneration=-1;ghostStatus='';menuGrid=null;menuReplay=false;menuPaint=[0,0];
+ for(const id of ['car','track','environment','opponentCount'])$(id).replaceChildren();
+ $('opponent').replaceChildren(new Option('No opponent','-1'));
+ $('error').textContent='';$('progress').hidden=false;
+ delete window.redlineDrive;delete window.redlineRace;
+ await loadSession(plugins);
+}
+
 let yaw = .7, pitch = .25, distance = 7, target = [0,.65,0], bytes = 0, loaded = 0, total = 1;
 function fail(error) {
   if(view==='drive'&&runtime){clearDriveInput();runtime._rl_drive_pause(1);}
@@ -317,16 +353,18 @@ function animate(now) {
   pollGamepad();previous=now;requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
-(async()=>{
-  runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=png27',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+async function loadSession(selectedPlugins=null){
+  const first=selectedPlugins===null;
+  if(first)runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=live28',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
-  resize();if(!loadProfile.sync('WebGL/shader initialization',()=>runtime._rl_init()))throw new Error('WebGL 2 or shader initialization failed');
+  resize();if(first&&!loadProfile.sync('WebGL/shader initialization',()=>runtime._rl_init()))throw new Error('WebGL 2 or shader initialization failed');
   const response=await fetch('assets/scene.json',{cache:'no-cache'});if(!response.ok)throw new Error('Scene manifest missing. Run the asset build step.');
   scene=await response.json();basePackageSHA=scene.source_sha256;if(scene.version!==7)throw new Error('Unsupported asset bundle version');
   const params=new URLSearchParams(location.search);
-  const plugins=await loadProfile.async('IndexedDB plug-in reads',()=>RedlinePackages.stored());
+  if(!first){for(const key of ['race','demo','diagnostics'])params.delete(key);params.set('packages','1');}
+  const plugins=selectedPlugins??await loadProfile.async('IndexedDB plug-in reads',()=>RedlinePackages.stored());
   const packageMode=params.get('packages')!=='0'||plugins.length>0;
   if(packageMode){
     loadProfile.mode='original redplug';$('pluginStatus').textContent=plugins.length?plugins.map(f=>f.name).join(' → '):'Original base package · no plug-ins';
@@ -431,12 +469,16 @@ requestAnimationFrame(animate);
   $('size').textContent=(bytes/1048576).toFixed(1)+' MiB';
   $('status').textContent='Ready · Original assets / WASM renderer';$('progress').hidden=true;
   for(const [id,method] of presentationControls)runtime[method]($(id).checked?1:0);
-  sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);
+  if(sound){sound.stop();sound.scene=scene;sound.buffers.clear();sound.failed.clear();sound.cars=[];}else sound=new RedlineAudio(scene,runtime);sound.setVolume(Number($('soundVolume').value)/100);
   selectView('studio');window.redlinePreview={runtime,scene};window.redlineAudio=sound;
   if(params.get('race')==='1')await startDrive();else if(params.get('diagnostics')!=='1')openOriginalMenu();
-  setInterval(menuTick,20);
   if(view==='menu')await loadProfile.async('first published menu frame',()=>new Promise((resolve,reject)=>{const start=performance.now(),timer=setInterval(()=>{if(runtime._rl_ui_message_count()>0){clearInterval(timer);resolve();}else if(runtime._rl_menu_status()<0||performance.now()-start>30000){clearInterval(timer);reject(new Error(runtime.UTF8ToString(runtime._rl_menu_error())||'Menu frame timed out'));}},20);}));
-  loadProfile.finish();setInterval(()=>loadProfile.render(),1000);
+  if(!loadProfile.wall)loadProfile.finish();activePlugins=plugins;sessionReady=true;window.redlinePreview.generation=++sessionGeneration;
+  if(!monitorsStarted){monitorsStarted=true;startMonitors();}
+}
+function startMonitors(){
+  setInterval(()=>menuTick().catch(fail),20);
+  setInterval(()=>loadProfile.render(),1000);
   setInterval(()=>{
     if(view==='menu'){sound?.updateMenu();return;}if(view!=='drive'){sound?.update(false);return;}const state=driveState();if(!state)return;window.redlineDrive=state;
     $('speed').textContent=Math.round(state[3])+' km/h';$('rpm').textContent=Math.round(state[4]).toLocaleString()+' rpm';
@@ -459,7 +501,8 @@ requestAnimationFrame(animate);
   },100);
   let last=runtime._rl_frames(),stamp=performance.now();
   setInterval(()=>{const now=performance.now(),frame=runtime._rl_frames();$('fps').textContent=Math.round(1000*(frame-last)/(now-stamp))+' fps';last=frame;stamp=now;},1000);
-})().catch(fail);
+}
+loadSession().catch(fail).finally(()=>{sessionLoading=false;});
 
 function showMenuView(){if(menuSession)trackControls(true);view='menu';auto=false;sound?.stop();canvas.parentElement.classList.add('originalRace');$('driving').hidden=true;$('contact').hidden=true;canvas.focus();}
 function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selectView('studio');runtime._rl_menu_race_end();showMenuView();return;}if(view==='drive')selectView('studio');if(runtime._rl_menu_open()){
@@ -471,8 +514,8 @@ function openOriginalMenu(){if(menuSession&&runtime._rl_menu_status()===2){selec
 
 }}
 let lastMenuPrefs='';
-async function menuTick(){
- if(!runtime||!menuSession)return;
+async function menuTick(flush=false){
+ if(!runtime||!menuSession||(packageChanging&&!flush))return;
  const progressPtr=runtime._rl_menu_progress()/4,progress=JSON.stringify({version:1,source:scene.source_sha256,data:Array.from(runtime.HEAP32.subarray(progressPtr,progressPtr+33))});if(progress!==lastProgress){lastProgress=progress;if(progressWritable)try{localStorage.setItem(progressKey,progress);}catch{progressWritable=false;}}
  const status=runtime._rl_menu_status();if(status<0){menuSession=false;document.body.classList.add('showBrowserTools');if(!$('error').textContent)fail(new Error(runtime.UTF8ToString(runtime._rl_menu_error())));return;}if(status===0&&view==='menu')$('menuStatus').textContent='Redline exited. Reload this page to start again.';
  if(document.body.classList.contains('showBrowserTools')){
@@ -481,7 +524,7 @@ async function menuTick(){
  }
  const values=Array.from({length:11},(_,i)=>runtime._rl_menu_pref(i));if(sound&&Math.abs(sound.volume-values[3])>1e-6)sound.setVolume(values[3]);$('soundVolume').value=String(Math.round(values[3]*100));
  const encoded=JSON.stringify({version:1,source:scene.source_sha256,values});if(encoded!==lastMenuPrefs){lastMenuPrefs=encoded;if(menuPrefsWritable)try{localStorage.setItem(menuPrefsKey,encoded);}catch{menuPrefsWritable=false;}}
- if(menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+11));if(!q[0]||q[1]===menuLastRequest)return;
+ if(flush||menuRequestBusy)return;const ptr=runtime._rl_menu_request()/4,q=Array.from(runtime.HEAP32.subarray(ptr,ptr+11));if(!q[0]||q[1]===menuLastRequest)return;
  // Acknowledgement is consumed only when the suspended C++ loop resumes.
  // Never execute the same asset/race handoff twice in that interval.
  menuLastRequest=q[1];menuRequestBusy=true;

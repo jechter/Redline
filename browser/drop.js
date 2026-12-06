@@ -1,7 +1,7 @@
-// Browser-only import affordance; live native package references are never mutated.
+// Browser-only import affordance; the host performs a safe in-page asset remount.
 (function(root){
 'use strict';
-root.RedlineDrop={attach({install,confirmRace,isRacing,onPause,onStatus,reload}){
+root.RedlineDrop={attach({install,onStatus}){
  const hint=document.getElementById('packageDropHint'),notice=document.getElementById('packageDropNotice'),dismiss=document.getElementById('dismissPackageDrop');let depth=0,busy=false;
  const hasFiles=e=>Array.from(e.dataTransfer?.types||[]).includes('Files')||Array.from(e.dataTransfer?.items||[]).some(i=>i.kind==='file');
  const hide=()=>{depth=0;hint.hidden=true};
@@ -21,8 +21,7 @@ root.RedlineDrop={attach({install,confirmRace,isRacing,onPause,onStatus,reload})
    if(files.some(f=>!(/\.redplug$/i.test(f.name))))throw new Error('Only .redplug plug-in files can be dropped.');
    // Validate before interrupting a race or touching installed packages.
    status('Checking dropped plug-ins…');await root.RedlinePackages.validate(files);
-   if(isRacing()){onPause();if(!await confirmRace(files)){status('Import cancelled. Your race remains paused.');return;}}
-   status('Saving plug-ins locally…');await install(files);status('Plug-ins added. Reloading Redline…');reload();
+   status('Installing plug-ins in the running game…');const applied=await install(files);status(applied===false?'Import cancelled. Your race remains paused.':'Plug-ins loaded. Ready in the original menus — no page reload.');
   }catch(error){status('Plug-in import failed: '+error.message,true);}finally{busy=false;}
  });
  return {get busy(){return busy;}};
