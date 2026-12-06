@@ -113,6 +113,7 @@ NODE_PATH=/usr/local/lib/node_modules node tests/browser_packages.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_live_plugins.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_texture_mips.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_shadows.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_jpeg.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_archive_cache.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menus.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menu_failures.cjs

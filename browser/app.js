@@ -355,7 +355,7 @@ function animate(now) {
 requestAnimationFrame(animate);
 async function loadSession(selectedPlugins=null){
   const first=selectedPlugins===null;
-  if(first)runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=shadow29',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  if(first)runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=jpeg30',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -413,18 +413,18 @@ async function loadSession(selectedPlugins=null){
     const keys=[...new Set(objects.map(o=>o.mesh))].filter(key=>!meshIds.has(key));
     const neededTextures=new Set(extraTextures.filter(id=>!textureIds.has(id)));
     for(const key of keys)for(const group of scene.meshes[key].groups)for(const id of [group.texture,group.light])if(id>=0&&!textureIds.has(id))neededTextures.add(id);
-    const ids=[...neededTextures];total=loaded+ids.filter(id=>!scene.textures[id].cached&&!scene.textures[id].raw&&!scene.textures[id].raw3d&&!scene.textures[id].png).length+keys.filter(key=>!scene.meshes[key].data).length;
+    const ids=[...neededTextures];total=loaded+ids.filter(id=>!scene.textures[id].cached&&!scene.textures[id].raw&&!scene.textures[id].raw3d&&!scene.textures[id].png&&!scene.textures[id].jpeg).length+keys.filter(key=>!scene.meshes[key].data).length;
     const controller=new AbortController();
     try{
-      const textures=await parallel(ids,id=>{const t=scene.textures[id];if(t.cached||t.raw||t.raw3d||t.png)return Promise.resolve(null);return fetchFile('assets/'+t.file,controller.signal);});
+      const textures=await parallel(ids,id=>{const t=scene.textures[id];if(t.cached||t.raw||t.raw3d||t.png||t.jpeg)return Promise.resolve(null);return fetchFile('assets/'+t.file,controller.signal);});
       const meshes=await parallel(keys,key=>scene.meshes[key].data?Promise.resolve(scene.meshes[key].data):fetchFile('assets/'+scene.meshes[key].file,controller.signal));
       $('status').textContent='Preparing original textures / uploading mip levels';
       for(const [i,id] of ids.entries()){
         const t=scene.textures[id],data=textures[i];
         if(t.cached){const gpu=loadProfile.sync('original mip texture upload'+(loadProfile.gpuSync?' + GPU wait':''),()=>{if(loadProfile.gpuSync)runtime._rl_gpu_finish();const gpu=runtime._rl_texture_asset(t.ref,params.get('forceRGBA')==='1'?1:0);if(loadProfile.gpuSync)runtime._rl_gpu_finish();return gpu;});if(gpu<0)throw new Error(runtime.UTF8ToString(runtime._rl_runtime_error()));textureIds.set(id,gpu);runtime._rl_asset_release(t.ref);continue;}
-        let pixels=data;if(t.png)pixels=await loadProfile.async('package PNG decoding',()=>RedlinePNG.decode(t.encoded).then(image=>image.pixels.buffer).catch(error=>{throw new Error('PNG '+t.name+': '+error.message);}),t.encoded.byteLength);if(t.raw3d)pixels=packageBridge.get(t.name).slice(0,t.width*t.height*4).buffer;if(t.raw){const rgb=packageBridge.get(t.name);pixels=new Uint8Array(t.width*t.height*4);for(let i=0;i<rgb.length/3;i++){pixels.set(rgb.subarray(i*3,i*3+3),i*4);pixels[i*4+3]=255;}pixels=pixels.buffer;}
+        let pixels=data;if(t.png)pixels=await loadProfile.async('package PNG decoding',()=>RedlinePNG.decode(t.encoded).then(image=>image.pixels.buffer).catch(error=>{throw new Error('PNG '+t.name+': '+error.message);}),t.encoded.byteLength);if(t.jpeg)pixels=await loadProfile.async('package JPEG decoding',()=>RedlineJPEG.decode(t.encoded).then(image=>image.pixels.buffer).catch(error=>{throw new Error('JPEG '+t.name+': '+error.message);}),t.encoded.byteLength);if(t.raw3d)pixels=packageBridge.get(t.name).slice(0,t.width*t.height*4).buffer;if(t.raw){const rgb=packageBridge.get(t.name);pixels=new Uint8Array(t.width*t.height*4);for(let i=0;i<rgb.length/3;i++){pixels.set(rgb.subarray(i*3,i*3+3),i*4);pixels[i*4+3]=255;}pixels=pixels.buffer;}
         if(t.id!==id||pixels.byteLength!==t.width*t.height*4)throw new Error('Invalid texture payload: '+t.name);
-        const gpu=loadProfile.sync('RGBA upload/mipmap generation'+(loadProfile.gpuSync?' + GPU wait':''),()=>{if(loadProfile.gpuSync)runtime._rl_gpu_finish();const gpu=withBytes(pixels,ptr=>runtime._rl_texture(t.width,t.height,ptr));if(loadProfile.gpuSync)runtime._rl_gpu_finish();return gpu;},pixels.byteLength);if(gpu<0)throw new Error('Texture upload failed: '+t.name);textureIds.set(id,gpu);if(t.png)delete t.encoded;
+        const gpu=loadProfile.sync('RGBA upload/mipmap generation'+(loadProfile.gpuSync?' + GPU wait':''),()=>{if(loadProfile.gpuSync)runtime._rl_gpu_finish();const gpu=withBytes(pixels,ptr=>runtime._rl_texture(t.width,t.height,ptr));if(loadProfile.gpuSync)runtime._rl_gpu_finish();return gpu;},pixels.byteLength);if(gpu<0)throw new Error('Texture upload failed: '+t.name);textureIds.set(id,gpu);if(t.png||t.jpeg)delete t.encoded;
       }
       $('status').textContent='Preparing original meshes / uploading geometry';
       for(const [i,key] of keys.entries()){

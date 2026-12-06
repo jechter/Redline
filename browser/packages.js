@@ -297,6 +297,8 @@
           fallback: true
         };else if(key.endsWith('.png')){
           const bytes=this.get(key);let size;try{size=root.RedlinePNG.inspect(bytes);}catch(error){throw new Error('PNG '+key+': '+error.message);}item={...item,...size,png:true,encoded:bytes.buffer};
+        }else if(/\.jpe?g$/.test(key)){
+          const bytes=this.get(key);let size;try{size=root.RedlineJPEG.inspect(bytes);}catch(error){throw new Error('JPEG '+key+': '+error.message);}item={...item,...size,jpeg:true,encoded:bytes.buffer};
         }else if(key.endsWith('.raw3d')) {
           const bytes=this.get(key),size=Math.sqrt(bytes.length/8);need(Number.isInteger(size)&&size<=4096,'Invalid original 2-layer raw3d');item={...item,width:size,height:size,raw3d:true};
         }else if (key.endsWith('.raw')) {
@@ -309,7 +311,7 @@
             height: size,
             raw: true
           };
-        } else throw new Error('Unsupported package image ' + key + ' (supported: non-interlaced 8-bit PNG, cached .txr or RGB .raw textures)');
+        } else throw new Error('Unsupported package image ' + key + ' (supported: non-interlaced 8-bit PNG, 8-bit JPEG, cached .txr or RGB .raw textures)');
       }
       this.scene.textures.push(item);
       this.textureNames.set(key, id);
