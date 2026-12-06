@@ -16,7 +16,7 @@ set(REDLINE_CORE_SOURCES
     source/fileio.cpp source/parser.cpp source/vectors.cpp source/roads.cpp
     source/environment.cpp source/gameinitexit.cpp source/gameframe.cpp source/carphysics.cpp source/tire.cpp source/controls.cpp
     source/particles.cpp source/tracks.cpp source/ai.cpp source/collision.cpp source/random.cpp source/entities.cpp
-    platform/runtime_assets.cpp platform/redplug.cpp platform/texture_decode.cpp tools/asset/lzrw3a.cpp platform/road_runtime.cpp
+    platform/runtime_assets.cpp platform/shadow_runtime.cpp platform/redplug.cpp platform/texture_decode.cpp tools/asset/lzrw3a.cpp platform/road_runtime.cpp
     platform/vehicle_runtime.cpp platform/vehicle_hooks.cpp platform/camera_runtime.cpp platform/weather_runtime.cpp platform/replay_runtime.cpp
     platform/ui_draw.cpp platform/menu_runtime.cpp source/challenges.cpp source/interface.cpp source/interfaceoptions.cpp source/carselection.cpp source/mapselection.cpp source/text.cpp source/infodisplay.cpp source/rendercar.cpp source/interfaceutil.cpp)
 set_source_files_properties(source/controls.cpp PROPERTIES COMPILE_DEFINITIONS REDLINE_PORTABLE_UI_INPUT=1)
@@ -26,6 +26,24 @@ add_library(redline_definitions STATIC ${REDLINE_CORE_SOURCES})
 target_include_directories(redline_definitions PUBLIC source platform)
 target_compile_definitions(redline_definitions PUBLIC REDLINE_PORTABLE=1 PRIVATE REDLINE_VEHICLE_LAB=1)
 target_compile_options(redline_definitions PRIVATE -fno-strict-aliasing -ffp-contract=off -Wno-writable-strings)
+# Test oracle: compile the untouched original shadow geometry functions with a
+# vertex-only GL sink. No second handwritten shadow implementation in the test.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS source/models.cpp source/rendercar.cpp)
+file(READ "${CMAKE_SOURCE_DIR}/source/models.cpp" SHADOW_MODEL_SOURCE)
+string(FIND "${SHADOW_MODEL_SOURCE}" "void ModelShadowPassZFail(" SHADOW_START)
+string(FIND "${SHADOW_MODEL_SOURCE}" "//Draw the shadow of a model" SHADOW_END)
+math(EXPR SHADOW_LENGTH "${SHADOW_END}-${SHADOW_START}")
+string(SUBSTRING "${SHADOW_MODEL_SOURCE}" ${SHADOW_START} ${SHADOW_LENGTH} SHADOW_ORACLE)
+file(READ "${CMAKE_SOURCE_DIR}/source/rendercar.cpp" SHADOW_WHEEL_SOURCE)
+string(FIND "${SHADOW_WHEEL_SOURCE}" "void CarRenderWheelShadowPass(" SHADOW_START)
+string(FIND "${SHADOW_WHEEL_SOURCE}" "void CarRenderWheelShadow(float" SHADOW_END)
+math(EXPR SHADOW_LENGTH "${SHADOW_END}-${SHADOW_START}")
+string(SUBSTRING "${SHADOW_WHEEL_SOURCE}" ${SHADOW_START} ${SHADOW_LENGTH} WHEEL_ORACLE)
+# Old Mac compiler allowed taking an rvalue member address. Pass the same
+# vector expression by value to the sink instead (no geometry changes).
+string(REGEX REPLACE "glVertex3fv\\(&([^\n]+)\\.x\\);" "oracleVertex(\\1);" SHADOW_ORACLE "${SHADOW_ORACLE}")
+string(REGEX REPLACE "glVertex3fv\\(&([^\n]+)\\.x\\);" "oracleVertex(\\1);" WHEEL_ORACLE "${WHEEL_ORACLE}")
+file(WRITE "${CMAKE_BINARY_DIR}/shadow_oracle.inc" "${SHADOW_ORACLE}\n#define kNumWheelSides 12\n${WHEEL_ORACLE}")
 if(EMSCRIPTEN)
     target_compile_options(redline_definitions PRIVATE -fexceptions)
     add_executable(redline_preview browser/preview.cpp)
@@ -39,9 +57,10 @@ if(EMSCRIPTEN)
         "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString']" -sDISABLE_EXCEPTION_CATCHING=0 -sENVIRONMENT=web)
     option(REDLINE_BUILD_WASM_TESTS "Build Node wasm integration tests" OFF)
     if(REDLINE_BUILD_WASM_TESTS)
-        foreach(TEST opponent_colors background_runtime gameplay_runtime grid_runtime driver_runtime input_runtime replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime)
+        foreach(TEST shadow_runtime opponent_colors background_runtime gameplay_runtime grid_runtime driver_runtime input_runtime replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode runtime_assets road_runtime vehicle_runtime scene_session ai_runtime track_effects ui_runtime menu_runtime)
             add_executable(${TEST}_node tests/${TEST}_test.cpp)
             target_link_libraries(${TEST}_node PRIVATE redline_definitions)
+            target_include_directories(${TEST}_node PRIVATE "${CMAKE_BINARY_DIR}")
             target_compile_options(${TEST}_node PRIVATE -UNDEBUG -fexceptions -ffp-contract=off)
             set_target_properties(${TEST}_node PROPERTIES SUFFIX ".cjs" OUTPUT_NAME ${TEST}
                 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build/wasm-tests")
@@ -74,9 +93,10 @@ else()
         add_test(NAME package_bridge COMMAND "${REDLINE_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/packages_test.cjs")
         add_test(NAME profile_logic COMMAND "${REDLINE_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/profile_test.cjs")
     endif()
-    foreach(TEST opponent_colors background_runtime gameplay_runtime grid_runtime driver_runtime input_runtime replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode)
+    foreach(TEST shadow_runtime opponent_colors background_runtime gameplay_runtime grid_runtime driver_runtime input_runtime replay_runtime modes_runtime weather_runtime content_runtime redplug_runtime texture_decode)
         add_executable(${TEST}_test tests/${TEST}_test.cpp)
         target_link_libraries(${TEST}_test PRIVATE redline_definitions)
+        target_include_directories(${TEST}_test PRIVATE "${CMAKE_BINARY_DIR}")
         target_compile_options(${TEST}_test PRIVATE -UNDEBUG)
         add_test(NAME ${TEST} COMMAND ${TEST}_test)
     endforeach()

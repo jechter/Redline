@@ -68,7 +68,7 @@ near/far planes (the legacy source itself leaves some near-clip cases unimplemen
 Six cone layers are currently fixed rather than exposed through unported graphics
 quality controls. Reflection **light sprites** are restored, not the full original
 scene/environment reflection pipeline. Environmental rain-loop/random thunder
-**audio**, lens flares, full stencil car shadows and raw3d speed-blur interpolation
+**audio**, lens flares and raw3d speed-blur interpolation
 remain separate work. Vehicle force equations, 75 Hz physics and racing wheel
 transforms have not changed.
 
@@ -90,3 +90,5 @@ now respected.
 bindings, missing-variant daylight fallback, actual terrain pixels with only the
 baked sampler changed, and repeated environment changes with no new meshes/GL
 errors. Focused renderer/content/menu bridge tests pass; no full-lap run was needed.
+
+Milestone 29 restores model/wheel stencil shadows and original spark emission/rendering; see [SHADOWS_SPARKS.md](SHADOWS_SPARKS.md).

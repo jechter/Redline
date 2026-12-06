@@ -56,7 +56,7 @@ Car studio/track inspection remains available: drag to orbit, scroll/pinch to zo
 
 **Rendering:** opaque texels in alpha materials now write depth, while soft-alpha triangles are sorted globally back-to-front. This fixes inner wheel faces showing through the outer rim/sidewall without changing wheel transforms. Explicit alpha-test and force-opaque face flags are preserved.
 
-**Lighting and road effects:** environment-directional lighting, road-conforming soft car contact shadows, and original tire skid strips now work. The Presentation panel can toggle them independently. Shadows are an approximate browser receiver effect, not restored legacy stencil volumes; skid marks persist until buffer eviction/reset or disabling them.
+**Lighting and road effects:** environment-directional lighting, original model/wheel stencil shadow volumes and original tire skid strips are connected. The soft contact-blob substitute has been removed. Collision sparks use the original emission scaling, crossed quads and alpha blending. See [shadow/spark verification and remaining renderer caveats](docs/SHADOWS_SPARKS.md). The Presentation panel can toggle these effects; skid marks persist until buffer eviction/reset or disabling them.
 
 **Original in-game UI:** the authored font, gauge faces/pointers, gauge selection, overview, race text, countdown, pause, results and escape displays run from the original C++ routines through a narrow WebGL drawing adapter. The canvas uses the original default 4:3 proportions; the default speedometer is MPH, as in the stock config. **Esc** opens the original Exit/Cancel/Retry display; use arrows and Enter. Exit returns to the original main menu for menu-started races. The former DOM/canvas HUD and pedal bars have been removed. Original exhaust/tire smoke, dust and collision sparks use a separate cosmetic random stream; the Presentation panel can disable them. Click **Enable sound** (or press **M** while racing) to unlock original engine/hall, skid, wind and crash samples. Volume and mute are explicit; audio stops on pause, focus loss and leaving the race. Horn/turbo/music and exact legacy mixer parity are not restored.
 
@@ -112,6 +112,7 @@ python3 tests/make_plugin_fixture.py
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_packages.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_live_plugins.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_texture_mips.cjs
+NODE_PATH=/usr/local/lib/node_modules node tests/browser_shadows.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_archive_cache.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menus.cjs
 NODE_PATH=/usr/local/lib/node_modules node tests/browser_menu_failures.cjs

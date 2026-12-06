@@ -355,7 +355,7 @@ function animate(now) {
 requestAnimationFrame(animate);
 async function loadSession(selectedPlugins=null){
   const first=selectedPlugins===null;
-  if(first)runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=live28',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
+  if(first)runtime = await loadProfile.async('Wasm fetch/compile/instantiate',()=>createRedline({locateFile:(path,prefix)=>prefix+path+'?v=shadow29',canvas,print:console.log,printErr:console.error,onAbort:reason=>fail(new Error(String(reason)))}));
   loadProfile.nativeDecode=()=>{const p=runtime._rl_package_decode_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+4));return {entries:a[0],decompressionMs:a[1],decodedBytes:a[2],packedBytes:a[3]};};
   loadProfile.memory=()=>({wasmHeapCapacityBytes:runtime.HEAPU8.byteLength,jsHeapUsedBytes:performance.memory?.usedJSHeapSize});
   loadProfile.nativeTextures=()=>{const p=runtime._rl_texture_load_stats()/8,a=Array.from(runtime.HEAPF64.subarray(p,p+5));return {compressedLevels:a[0],rgbaLevels:a[1],cpuDecodeMs:a[2],glSubmissionMs:a[3],submittedBytes:a[4]};};
@@ -381,7 +381,7 @@ async function loadSession(selectedPlugins=null){
   scene.environments ||= [{name:'Daylight',source:'daylight.env'}];
   loadProfile.phase('asset namespace ready');$('menuStatus').textContent=`Arrow keys and Enter · Esc to return. ${scene.cars.length} car models / ${scene.tracks.length} tracks / ${scene.environments.length} weather choices / Quick Race, Time Trial, Challenges, About / Simulation, Arcade, Turbo Arcade, Strict / up to 11 AI opponents. Challenge demonstrations and Time Trial ghosts enabled; multiplayer unavailable.`;
   if(scene.tracks.length!==runtime._rl_track_count()||scene.tracks.some((t,i)=>t.source!==(packageBridge?packageBridge.nameAt(runtime._rl_track_source(i)):runtime.UTF8ToString(runtime._rl_track_source(i)))))throw new Error('Track manifest/runtime mismatch; rebuild the browser bundle');
-  if(!packageMode){profileStorageKey+='.generated';menuPrefsKey+='.generated';}
+  if(!packageMode){profileStorageKey+='.generated';menuPrefsKey+='.generated';$('pluginStatus').textContent='Generated diagnostic bundle · original shadow model bytes unavailable; use package mode for stencil shadows.';}
   if(plugins.length){profileStorageKey=RedlineProfile.KEY+'.packages.'+scene.source_sha256;menuPrefsKey+='.'+scene.source_sha256;}
   progressKey=profileStorageKey+'.progress18';bindingsKey=menuPrefsKey+'.bindings20';refreshBindings();
   try{const raw=localStorage.getItem(bindingsKey);if(raw){const data=JSON.parse(raw);if(data.version!==1||!Array.isArray(data.bindings)||data.bindings.length!==26||data.bindings.some(b=>!Number.isInteger(b.key)||b.key<0||b.key>2147483647||!Number.isInteger(b.pad)||b.pad< -1||b.pad>63||typeof b.name!=='string'||new TextEncoder().encode(b.name).length>31))throw new Error('Unsupported bindings');for(const [i,b] of data.bindings.entries()){const bytes=new TextEncoder().encode(b.name+'\0');if(!withBytes(bytes.buffer,p=>runtime._rl_binding_set(i,b.key,p,b.pad)))throw new Error('Invalid binding');}refreshBindings();}}catch{bindingsWritable=false;}

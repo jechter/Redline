@@ -96,6 +96,7 @@ static void lookAt(float* m,tVector3 eye,tVector3 at) {
     float a[16]={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,-(x*eye),-(y*eye),-(z*eye),1};
     std::copy(a,a+16,m);
 }
+#include "particle_geometry.h"
 static GLuint particleProgram=0,particleVAO=0,particleVBO=0;
 static std::map<int,int> particleTextures;
 static void renderParticles(const float* view,const float* projection,tVector3 eye){
@@ -109,44 +110,31 @@ static void renderParticles(const float* view,const float* projection,tVector3 e
         glEnableVertexAttribArray(1);glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,36,(void*)12);
         glEnableVertexAttribArray(2);glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,36,(void*)20);
     }
-    std::vector<const EffectParticle*> sorted;for(const auto& p:particles)if(particleTextures.count(p.sprite))sorted.push_back(&p);
-    std::stable_sort(sorted.begin(),sorted.end(),[&](auto a,auto b){return sqr(a->pos-eye)>sqr(b->pos-eye);});
-    std::vector<float> vertices;struct Batch{int texture,start,count;bool additive;};std::vector<Batch> batches;
+    std::vector<float> vertices;struct Batch{int texture,start,count;};std::vector<Batch> batches;
     tVector3 right=Vector(view[0],view[4],view[8]),up=Vector(view[1],view[5],view[9]);
-    for(auto* p:sorted){
-        if(p->environmental&&p->streak&&sqr(p->velo)>1e-6f){
-            // Exact crossed-quads and cumulative multi offsets from DrawParticleList.
-            tMatrix3 orientation;*MatrixGetZVector(orientation)=(p->velo-soundCameraVelocity)*(1.f/(~p->velo));*MatrixGetYVector(orientation)=Vector(0,1,0);MatrixReAdjust(orientation);
-            auto x=*MatrixGetXVector(orientation),y=*MatrixGetYVector(orientation),z=*MatrixGetZVector(orientation);auto center=p->pos;
-            const float half=p->width*.5f,length=p->height*.1f*(~p->velo);
-            int tex=particleTextures[p->sprite],start=int(vertices.size()/9);if(batches.empty()||batches.back().texture!=tex||batches.back().additive)batches.push_back({tex,start,0,false});
-            for(int n=0;n<std::clamp(p->multi,1,16);n++){center=center+x*(std::sin(float(n))*n)+z*(std::cos(float(n))*n);
-                for(auto axis:{x,y}){tVector3 q[]={center+axis*half+z*length,center+axis*half-z*length,center-axis*half+z*length,center-axis*half-z*length};
-                    for(int i:{0,1,2,2,1,3}){float v[]={q[i].x,q[i].y,q[i].z,(i<2)?1.f:0.f,(i&1)?1.f:0.f,p->r,p->g,p->b,p->a};vertices.insert(vertices.end(),v,v+9);batches.back().count++;}
-                }
-            }
-            continue;
-        }
-        tVector3 x=right*(p->width*.5f),y=up*(p->height*.5f);
-        if(p->streak&&sqr(p->velo)>1e-6f){auto axis=!p->velo;auto side=axis%!(eye-p->pos);if(sqr(side)>1e-6f)x=!side*(p->width*.5f);y=axis*(p->height*.1f*(~p->velo));}
-        int start=int(vertices.size()/9);int tex=particleTextures[p->sprite];
-        if(batches.empty()||batches.back().texture!=tex||batches.back().additive!=p->streak)batches.push_back({tex,start,0,p->streak});batches.back().count+=6;
-        const int corners[]={0,1,2,2,1,3};
-        for(int corner:corners){float u=corner&1,v=(corner>>1)&1;tVector3 point=p->pos+x*(u*2-1)+y*(v*2-1);float vertex[]={point.x,point.y,point.z,u,v,p->r,p->g,p->b,p->a};vertices.insert(vertices.end(),vertex,vertex+9);}
+    std::vector<redline::ParticleVertex> quads;
+    // DrawParticleList traverses newest batches first; no distance sort and no
+    // additive exception for sparks. Geometry is shared with native oracle tests.
+    for(const auto& p:particles){auto found=particleTextures.find(p.sprite);if(found==particleTextures.end())continue;
+        quads.clear();redline::ParticleGeometry(p,right,up,soundCameraVelocity,quads);if(quads.empty())continue;
+        int start=vertices.size()/9,tex=found->second;if(batches.empty()||batches.back().texture!=tex)batches.push_back({tex,start,0});batches.back().count+=quads.size();
+        for(const auto& q:quads){float v[]={q.pos.x,q.pos.y,q.pos.z,q.u,q.v,std::clamp(p.r,0.f,1.f),std::clamp(p.g,0.f,1.f),std::clamp(p.b,0.f,1.f),std::clamp(p.a,0.f,1.f)};vertices.insert(vertices.end(),v,v+9);}
     }
     glUseProgram(particleProgram);glUniformMatrix4fv(glGetUniformLocation(particleProgram,"view"),1,GL_FALSE,view);glUniformMatrix4fv(glGetUniformLocation(particleProgram,"projection"),1,GL_FALSE,projection);glUniform1i(glGetUniformLocation(particleProgram,"sprite"),0);
     glBindVertexArray(particleVAO);glBindBuffer(GL_ARRAY_BUFFER,particleVBO);glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(float),vertices.data(),GL_STREAM_DRAW);
     glDisable(GL_CULL_FACE);glEnable(GL_BLEND);glDepthMask(GL_FALSE);glActiveTexture(GL_TEXTURE0);
-    for(const auto& b:batches){glBlendFunc(GL_SRC_ALPHA,b.additive?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);glBindTexture(GL_TEXTURE_2D,textures[b.texture]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glDrawArrays(GL_TRIANGLES,b.start,b.count);}
+    for(const auto& b:batches){glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glBindTexture(GL_TEXTURE_2D,textures[b.texture]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glDrawArrays(GL_TRIANGLES,b.start,b.count);}
     glDepthMask(GL_TRUE);glDisable(GL_BLEND);
 }
+#include "shadows.h"
+static ShadowRenderer shadowRenderer;
 #include "weather_lights.h"
 static WeatherLightsRenderer weatherLights;
 #include "ground_effects.h"
 #include "original_ui.h"
 static OriginalUIRenderer originalUI;
 static GroundEffectsRenderer groundEffects;
-static bool shadowsEnabled=true,lightingEnabled=true;
+static bool shadowsEnabled=true,lightingEnabled=true,shadowModelsAvailable=true;
 static void updateDriverArms(){
  for(auto& d:draws)if(d.actor>=0&&d.actor<kMaxPlayers&&d.part==-3){
   auto* actor=PortableRaceCar(d.actor);if(!actor)continue;
@@ -358,7 +346,7 @@ static void render(bool background) {
         }
     }
     // Ground receivers belong after solid coverage but before glass/particles.
-    if(activeScene==101&&vehicle){groundEffects.render(view,projection,shadowsEnabled,particleTextures,textures,white);glUseProgram(program);}
+    if(activeScene==101&&vehicle){groundEffects.render(view,projection,particleTextures,textures,white);try{shadowRenderer.render(view,projection,eye,shadowsEnabled&&shadowModelsAvailable,originalCamera&&gCameraMode==kCameraCockpitCarHidden?gReplayViewedEntityID:-1);}catch(const std::exception& e){if(background)throw;drivePaused=driveFault=true;runtimeError=e.what();}glUseProgram(program);}
     if(activeScene==101&&vehicle){weatherLights.volumes(view,projection,eye);glUseProgram(program);}
     std::stable_sort(transparent.begin(),transparent.end(),redline::FartherFirst);
     // One streamed index buffer preserves global triangle order while combining
@@ -413,12 +401,12 @@ EMSCRIPTEN_KEEPALIVE int rl_mount_runtime(const uint8_t* bytes,size_t size) {
     try {
         PortableMountAssets(bytes,size);
         gFileErrorReporting=false;
-        runtimeDefinitions=PortableValidateDefinitions();
+        runtimeDefinitions=PortableValidateDefinitions();shadowModelsAvailable=false;
         runtimeError.clear();return 1;
     } catch(const std::exception& e){runtimeError=e.what();return 0;}
 }
 EMSCRIPTEN_KEEPALIVE int rl_mount_redplug(const uint8_t* bytes,size_t size,int append){
-    try{if(menusInitialized||menusScheduled||redline::menus::Running()||driveRunning)throw std::runtime_error("Load packages before starting menus");PortableMountRedplug(bytes,size,append!=0);gFileErrorReporting=false;runtimeDefinitions=0;runtimeError.clear();return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}
+    try{if(menusInitialized||menusScheduled||redline::menus::Running()||driveRunning)throw std::runtime_error("Load packages before starting menus");PortableMountRedplug(bytes,size,append!=0);shadowModelsAvailable=true;gFileErrorReporting=false;runtimeDefinitions=0;runtimeError.clear();return 1;}catch(const std::exception& e){runtimeError=e.what();return 0;}
 }
 EMSCRIPTEN_KEEPALIVE const char* rl_asset_name(int ref){return ref>=0&&ref<gFileTableSize?FileGetName(ref):"";}
 EMSCRIPTEN_KEEPALIVE void rl_asset_release(int ref){FileReleaseData(ref);}
@@ -472,6 +460,7 @@ EMSCRIPTEN_KEEPALIVE int rl_race_start_grid(const int* grid,int count,int laps,i
     try{
         std::vector<const char*> opponents;for(int i=1;i<count;i++)opponents.push_back(names[driveCars[i]].c_str());
         PortableStartGrid(names[driveCars[0]].c_str(),trackNames[selectedTrack].c_str(),12345,laps,opponents.data(),int(opponents.size()),demo!=0,reverse!=0,redline::menus::Environments()[selectedEnvironment].c_str(),mode);
+        if(shadowsEnabled&&shadowModelsAvailable&&gEnvironment->shadowEnable)redline::PrepareShadowWorld();
         redline::ui::Reset();originalUI.triangles=originalUI.missing=0;
         for(int i=0;i<PortablePlayerCount();i++){auto* p=static_cast<tCarPhysics*>(PortableRaceCar(i)->physics);p->color=drivePaint[i];}
 
@@ -552,8 +541,9 @@ EMSCRIPTEN_KEEPALIVE void rl_bind_particle(const char* name,int texture){int ref
 EMSCRIPTEN_KEEPALIVE void rl_shadows_enable(int enabled){shadowsEnabled=enabled!=0;}
 EMSCRIPTEN_KEEPALIVE void rl_lighting_enable(int enabled){lightingEnabled=enabled!=0;}
 EMSCRIPTEN_KEEPALIVE void rl_tracks_enable(int enabled){PortableTracksEnable(enabled!=0);}
+EMSCRIPTEN_KEEPALIVE const unsigned* rl_shadow_stats(){static unsigned out[5];out[0]=shadowRenderer.cars;out[1]=shadowRenderer.solids;out[2]=shadowRenderer.wheels;out[3]=shadowRenderer.triangles;out[4]=shadowRenderer.layers;return out;}
 EMSCRIPTEN_KEEPALIVE int rl_skid_count(){return int(PortableTracks().size());}
-EMSCRIPTEN_KEEPALIVE int rl_shadow_count(){return activeScene==101&&driveRunning?int(groundEffects.shadowCount):0;}
+EMSCRIPTEN_KEEPALIVE int rl_shadow_count(){return activeScene==101&&driveRunning?int(shadowRenderer.cars):0;}
 EMSCRIPTEN_KEEPALIVE int rl_skid_draw_count(){return activeScene==101&&driveRunning?int(groundEffects.trackCount):0;}
 EMSCRIPTEN_KEEPALIVE void rl_background_stop(){stopBackground();}
 EMSCRIPTEN_KEEPALIVE unsigned rl_menu_rng_fingerprint(){auto s=PortableRandomSave();unsigned h=s.index;for(auto v:s.words)h=(h^v)*16777619u;return h;}

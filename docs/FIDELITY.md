@@ -15,10 +15,11 @@ not redesign or improve it. This supersedes prototype feature-expansion prioriti
 - The web sidebar remains diagnostic scaffolding, **not** the target main menu.
   The custom canvas/DOM race HUD was removed in milestone 13 and replaced with
   original C++ UI drawing. Retain diagnostics separately as the original menus return.
-- Approximate browser lighting/contact shadows and calibrated audio are provisional,
-  not reference visuals/sound. Do not expand or beautify them as an end in themselves.
+- Remaining approximate lighting and calibrated audio are provisional, not reference
+  visuals/sound. The contact-shadow substitute was removed in milestone 29;
+  [original stencil shadow geometry and spark behavior](SHADOWS_SPARKS.md) now replace it.
 - Separate necessary portability/safety fixes from behavior changes. Review previous
-  cosmetic changes (including the portable spark emission multiplier), calibrated
+  cosmetic changes, calibrated
   mixing/lighting and projection approximations against original source/reference
   evidence. Do not silently revert memory-safety fixes or claim exact parity.
 

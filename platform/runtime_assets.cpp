@@ -1,4 +1,5 @@
 #include "runtime_assets.h"
+#include "shadow_runtime.h"
 #include "redplug.h"
 #include "road_runtime.h"
 #include "vehicle_runtime.h"
@@ -58,6 +59,7 @@ Asset& asset(int ref){require(ref>=0&&ref<gFileTableSize,("Invalid asset referen
 }
 
 void PortableUnmountAssets(){
+    redline::ClearShadowModels();
     PortableStopVehicle();
     PortableResetRoadRuntime();
     parsed.clear();parsedTypes.clear();
