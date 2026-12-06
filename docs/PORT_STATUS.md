@@ -566,3 +566,8 @@ Removed the adapter's all-Mini/color-0 opponent override and repaired the legacy
 Files can be dropped on the original game view, browser tools or loading/error view to add plug-ins locally and reload into the original menus. An active race pauses for explicit reload confirmation. Atomic IndexedDB append/update keeps other installed packages and order intact, including concurrent imports; malformed batches/storage failures do not replace the installed list. Directory preflight rejects malformed/unsafe entries before persistence, while native mounting and codec limits remain authoritative. Original file-picker replacement/removal and base-archive recovery remain available. Native physics/rendering code is unchanged.
 
 CTest 32/32, pure import validation, actual browser file-drop/native catalog/reload checks, race cancel/confirm, append/concurrent update/error/storage-denial checks, and existing full file-picker package regressions pass. See [REDPLUG.md](REDPLUG.md).
+
+
+## Milestone 27 — direct PNG textures for plug-ins
+
+Added a bounded browser PNG decoder and lazy original-dimension RGBA upload, preserving unassociated alpha/hidden RGB without Canvas conversion. Common non-interlaced 8-bit color formats, all row filters and transparency are checked. The supplied Peugeot package's eight PNGs match independent Pillow RGBA exactly; both cars, alternate paint, NPOT textures and human driving pass browser verification. Two genuinely absent dirt-wheel textures use the original missing-reference `null.raw` behavior with warnings. Corrupt present textures remain errors. CTest is 33/33 and existing full package regressions pass; source assets are not redistributed. See [PNG_TEXTURES.md](PNG_TEXTURES.md).

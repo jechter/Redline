@@ -239,7 +239,7 @@
       return this.defs.get(key);
     }
     texture(name, variant = 0) {
-      let key = this.resolve(name || 'null.raw');
+      let key;try{key=this.resolve(name||'null.raw');}catch(error){if(!name||name==='null.raw')throw error;const warning='Missing texture '+name+'; using original null.raw fallback';if(!this.warnings.includes(warning)){this.warnings.push(warning);console.warn(warning);}key=this.resolve('null.raw');}
       if (variant) {
         const dot = key.indexOf('.'),
           alt = key.slice(0, dot) + '#' + variant.toString(16) + key.slice(dot);
@@ -278,7 +278,9 @@
           id,
           ref,
           fallback: true
-        };else if(key.endsWith('.raw3d')) {
+        };else if(key.endsWith('.png')){
+          const bytes=this.get(key);let size;try{size=root.RedlinePNG.inspect(bytes);}catch(error){throw new Error('PNG '+key+': '+error.message);}item={...item,...size,png:true,encoded:bytes.buffer};
+        }else if(key.endsWith('.raw3d')) {
           const bytes=this.get(key),size=Math.sqrt(bytes.length/8);need(Number.isInteger(size)&&size<=4096,'Invalid original 2-layer raw3d');item={...item,width:size,height:size,raw3d:true};
         }else if (key.endsWith('.raw')) {
           const bytes = this.get(key),
@@ -290,7 +292,7 @@
             height: size,
             raw: true
           };
-        } else throw new Error('Unsupported package image ' + key + ' (supply a cached .txr or RGB .raw texture)');
+        } else throw new Error('Unsupported package image ' + key + ' (supported: non-interlaced 8-bit PNG, cached .txr or RGB .raw textures)');
       }
       this.scene.textures.push(item);
       this.textureNames.set(key, id);
